@@ -1,7 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Home, Menu, PlusCircle, X } from 'lucide-react'
+import { Home, LogOut, Menu, PlusCircle, User, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext'
 import { usePreviewUI } from '../../context/PreviewUIContext'
+import { getRoleLabel } from '../../utils/authValidation'
+import { Badge } from '../common/Badge'
 import { Button } from '../common/Button'
 
 const NAV_LINKS = [
@@ -41,7 +45,9 @@ function BrandLogo() {
 
 export function Navbar() {
   const location = useLocation()
+  const navigate = useNavigate()
   const { openNotice } = usePreviewUI()
+  const { isAuthenticated, userProfile, firebaseUser, loading, logout } = useAuth()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerRef = useRef(null)
   const drawerId = useId()
@@ -59,24 +65,27 @@ export function Navbar() {
 
   const closeDrawer = () => setDrawerOpen(false)
 
-  const handleAuthNotice = (mode) => {
+  const handleListPropertyNotice = () => {
     closeDrawer()
-    if (mode === 'list') {
-      openNotice({
-        phase: 'Phase 3 Feature',
-        title: 'Owner listing management is coming next',
-        message:
-          'Creating, editing, and uploading photos for properties (plus manual availability toggles) will be built in Phase 3 with Express, MongoDB, and Cloudinary. Right now, Phase 1 delivers the responsive browsing UI using sample data.',
-      })
-      return
-    }
     openNotice({
-      phase: 'Phase 2 Feature',
-      title: mode === 'signup' ? 'Account creation arrives in Phase 2' : 'Sign in arrives in Phase 2',
+      phase: 'Phase 3 Feature',
+      title: 'Owner listing management is coming next',
       message:
-        'Firebase Authentication and MongoDB user roles (renter, owner, admin) are intentionally deferred to Phase 2. Guests can freely browse, search, filter, and preview sample listings right now.',
+        'Creating, editing, and uploading photos for properties (plus manual availability toggles) will be built in Phase 3 with Express, MongoDB, and Cloudinary. Right now, listings remain sample preview data.',
     })
   }
+
+  const handleLogout = async () => {
+    closeDrawer()
+    await logout()
+    navigate('/', { replace: true })
+  }
+
+  const displayName =
+    userProfile?.fullName ||
+    firebaseUser?.displayName ||
+    firebaseUser?.email?.split('@')[0] ||
+    'Account'
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
@@ -114,28 +123,64 @@ export function Navbar() {
         <div className="hidden items-center gap-2 lg:flex shrink-0">
           <button
             type="button"
-            onClick={() => handleAuthNotice('list')}
+            onClick={handleListPropertyNotice}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50 transition-colors whitespace-nowrap"
           >
             <PlusCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>List property</span>
           </button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => handleAuthNotice('login')}
-            className="min-h-10 whitespace-nowrap"
-          >
-            Log in
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => handleAuthNotice('signup')}
-            className="min-h-10 whitespace-nowrap"
-          >
-            Sign up
-          </Button>
+
+          {loading ? (
+            <div className="h-9 w-28 rounded-xl bg-slate-100 animate-pulse" aria-hidden="true" />
+          ) : isAuthenticated ? (
+            <>
+              <Link
+                to="/profile"
+                aria-current={location.pathname === '/profile' ? 'page' : undefined}
+                className={`inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-semibold transition-colors whitespace-nowrap ${
+                  location.pathname === '/profile'
+                    ? 'border-brand-300 bg-brand-50 text-brand-800'
+                    : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                }`}
+              >
+                <User className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
+                <span className="max-w-32 truncate">{displayName}</span>
+                {userProfile?.role ? (
+                  <Badge tone="brand" className="hidden xl:inline-flex">
+                    {getRoleLabel(userProfile.role)}
+                  </Badge>
+                ) : null}
+              </Link>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleLogout}
+                className="min-h-10 whitespace-nowrap"
+              >
+                <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Log out</span>
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                to="/login"
+                className="min-h-10 whitespace-nowrap"
+              >
+                Log in
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                to="/register"
+                className="min-h-10 whitespace-nowrap"
+              >
+                Sign up
+              </Button>
+            </>
+          )}
         </div>
 
         {/* Mobile Menu Trigger */}
@@ -209,25 +254,56 @@ export function Navbar() {
               <Button
                 variant="secondary"
                 className="w-full"
-                onClick={() => handleAuthNotice('list')}
+                onClick={handleListPropertyNotice}
               >
                 <PlusCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 List your property
               </Button>
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => handleAuthNotice('login')}
-              >
-                Log in
-              </Button>
-              <Button
-                variant="primary"
-                className="w-full"
-                onClick={() => handleAuthNotice('signup')}
-              >
-                Sign up
-              </Button>
+
+              {isAuthenticated ? (
+                <>
+                  <Link
+                    to="/profile"
+                    onClick={closeDrawer}
+                    className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-900"
+                  >
+                    <span className="inline-flex min-w-0 items-center gap-2">
+                      <User className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
+                      <span className="truncate">{displayName}</span>
+                    </span>
+                    {userProfile?.role ? (
+                      <Badge tone="brand">{getRoleLabel(userProfile.role)}</Badge>
+                    ) : null}
+                  </Link>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={handleLogout}
+                  >
+                    <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    Log out
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    to="/login"
+                    onClick={closeDrawer}
+                  >
+                    Log in
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="w-full"
+                    to="/register"
+                    onClick={closeDrawer}
+                  >
+                    Sign up
+                  </Button>
+                </>
+              )}
             </div>
           </nav>
 

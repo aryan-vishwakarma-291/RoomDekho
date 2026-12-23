@@ -3,9 +3,15 @@
 React + Vite + Tailwind CSS frontend for **RoomDekho** (enquiry-based room and rental accommodation marketplace).
 
 ## Current Status
-- **Phase 1:** Foundation UI built with React 19, Vite, Tailwind CSS v4, React Router, and Lucide React.
-- Uses **temporary sample placeholder data** (`src/data/sampleListings.js`).
-- No backend, Firebase, MongoDB, or authentication implemented yet.
+- **Phase 1:** Responsive public storefront (`HomePage`, `ListingsPage`, `NotFoundPage`) using temporary sample placeholder data (`src/data/sampleListings.js`).
+- **Phase 2:** Firebase Authentication (`firebase`), `AuthProvider`, `ProtectedRoute`, `RoleRoute`, `/login`, `/register`, `/onboarding`, `/profile`, and backend integration with `/api/users/sync` and `/api/users/me` (GET/PATCH). Live auth requires creating `client/.env` from `.env.example`.
+- No listing CRUD, Cloudinary uploads, enquiries, or messaging implemented yet (Phases 3–5).
+
+## Environment Setup
+```bash
+cp .env.example .env
+# Fill in VITE_API_BASE_URL and VITE_FIREBASE_* values (never commit .env).
+```
 
 ## Scripts
 ```bash
