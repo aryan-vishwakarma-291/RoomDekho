@@ -67,7 +67,6 @@ enquirySchema.index(
 )
 enquirySchema.index({ ownerId: 1, status: 1, createdAt: -1 })
 enquirySchema.index({ renterId: 1, createdAt: -1 })
-enquirySchema.index({ listingId: 1 })
 
 function serializeParticipant(participant) {
   if (!participant) return { id: '', fullName: '', city: '', avatarUrl: '' }
