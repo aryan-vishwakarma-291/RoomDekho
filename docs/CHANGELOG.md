@@ -100,3 +100,137 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Wired `AuthProvider` in `main.jsx`, auth routes & titles in `App.jsx`, auth-aware desktop/mobile controls in `Navbar.jsx`, and updated preview notice in `Footer.jsx`. Existing homepage/listings search & filter flows untouched.
 - Verified `oxlint` (`0` warnings, `0` errors across 34 files), `vite build` (`2.07s`), and `authValidation.js` (15 assertions). Live E2E auth testing awaits `client/.env`.
 - Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `TESTING.md`, `CHANGELOG.md`, and `client/README.md`.
+
+## [0.3.0-step1] — Phase 3, Step 1: Backend Room Listing Management
+
+### 2026-12-24 — Listing Model, CRUD APIs & Ownership Protection
+- Added `server/src/models/Listing.js` (Mongoose schema matching `DATABASE_SCHEMA.md`: `ownerId`, `title`, `description`, `category`, `rent`, `deposit`, `location` with optional GeoJSON `coordinates`, `facilities`, `images` defaulting `[]`, `availabilityStatus`, `moderationStatus`, `moderationNote`, indexes, and `serializeListing`).
+- Added `server/src/utils/listingValidation.js` with strict field allowlists, rejection of `ownerId`/`moderationStatus`/`images` tampering, partial `location` dot-notation updates, safe `parseListQuery` (regex escaping, pagination cap `50`), and ObjectId validation.
+- Added `server/src/controllers/listingController.js` and `server/src/routes/listingRoutes.js`: `GET /api/listings` (public, active-only), `GET /api/listings/mine` (`owner`), `GET /api/listings/:id` (public, active-only), `POST /api/listings` (`owner`), `PATCH /api/listings/:id` (listing owner only), `PATCH /api/listings/:id/availability` (listing owner only), and `DELETE /api/listings/:id` (listing owner only). Mounted `/api/listings` in `server/src/app.js` and added `CastError` → `400 INVALID_ID` handling in `errorHandler.js`.
+- Added `server/tests/listingApi.test.js` (`npm --prefix server test`: **36/36 passed**, 0 warnings), updated `check` script in `server/package.json`, and verified real `app.js` `401`/`400` responses.
+- Deferred Cloudinary image uploads and Owner UI to the next Phase 3 steps; did **not** modify `client/`.
+- Updated `PROJECT_MEMORY.md`, `DATABASE_SCHEMA.md`, `API_DOCUMENTATION.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-24 — Phase 3, Step 2: Frontend Owner Listing Management
+- Added listing API helpers in `client/src/services/api.js` (`fetchMyListings`, `fetchListingById`, `createListing`, `updateListing`, `updateListingAvailability`, `deleteListing`).
+- Added `client/src/utils/listingValidation.js` (client validation mirroring backend rules, facility label formatter, and category placeholder image mapper).
+- Added `client/src/components/common/ConfirmDialog.jsx` and `client/src/components/owner/ListingForm.jsx` (shared create/edit form with honest placeholder photo notice).
+- Added `OwnerDashboardPage.jsx` (`/owner/dashboard`), `CreateListingPage.jsx` (`/owner/listings/new`), and `EditListingPage.jsx` (`/owner/listings/:id/edit`).
+- Wired protected owner routes (`ProtectedRoute` + `RoleRoute allowedRoles={['owner']}`) and page titles in `App.jsx`, plus owner-aware CTAs in `Navbar.jsx` and `HomePage.jsx`. Existing homepage, search, filters, sorting, and preview dialog untouched.
+- Fixed 2 `oxlint` `react(set-state-in-effect)` warnings; verified `oxlint` (`0` warnings, `0` errors across 40 files), `vite build` (`1.77s`), and `listingValidation.js` (12 assertions). Cloudinary uploads deferred.
+- Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `TESTING.md`, `CHANGELOG.md`, and `client/README.md`.
+
+### 2026-12-24 — Phase 3, Step 3: Cloudinary Listing Image Integration (Backend)
+- Installed `cloudinary` and `multer` in `server/` (`10` packages added, `0` vulnerabilities).
+- Updated `server/.env.example` and `server/src/config/env.js` with `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` (server-only; `0` references in `client/`).
+- Added `server/src/config/cloudinary.js` (lazy init, `secure: true`, safe `503` when unconfigured), `server/src/services/cloudinaryService.js` (`uploadImageBuffer`, `deleteImage`, `deleteImages`), and `server/src/middleware/upload.js` (`memoryStorage`, JPEG/PNG/WebP allowlist, `5 MB` max, `8` images max, magic-byte validation).
+- Extended `listingController.js` & `listingRoutes.js`: `POST /api/listings/:id/images` (pre-upload ownership guard, multi-image upload, DB rollback cleanup), `DELETE /api/listings/:id/images` (listing-scoped `publicId` validation, rejects URLs), and automatic Cloudinary cleanup on `DELETE /api/listings/:id`.
+- Wired `initializeCloudinary()` in `server/src/server.js`.
+- Added `server/tests/listingImages.test.js` (`npm --prefix server test`: **45/45 passed**), updated `check` script, probed real `app.js` `401` responses, confirmed zero Cloudinary references in `client/`, and verified `npm --prefix client run build` (`2.40s`).
+- Updated `PROJECT_MEMORY.md`, `API_DOCUMENTATION.md`, `SECURITY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-24 — Phase 3, Step 4: Frontend Multi-Image Upload & Gallery UI
+- Added `client/src/components/owner/ListingImagePicker.jsx` (multi-file JPEG/PNG/WebP picker, `<=5 MB`, `<=8` max, `useMemo`/`URL.revokeObjectURL` local previews, remove pending & uploaded images, placeholder fallback).
+- Extended `client/src/services/api.js` (`FormData` handling + `uploadListingImages` + `removeListingImage`) and `client/src/utils/listingValidation.js` (`validateSelectedImages`, `getListingImageUrls`).
+- Wired image upload & removal into `ListingForm.jsx`, `CreateListingPage.jsx` (redirects to Edit on post-create upload failure to prevent duplicate listings), and `EditListingPage.jsx`.
+- Updated `OwnerDashboardPage.jsx`, `ListingCard.jsx`, and `ListingPreviewDialog.jsx` (interactive multi-image gallery with prev/next + thumbnails) to render Cloudinary `images[]` with fallback to sample/placeholder photos.
+- Verified `oxlint` (`0/0`, 41 files), `vite build` (`1.90s`), and image helper assertions (`10/10`).
+- Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+## [0.4.0-task1] — Phase 4, Task 1: Standalone Listing Detail Page
+
+### 2026-12-24 — `/listings/:id` Detail Page & Lightbox Gallery
+- Added `client/src/pages/ListingDetailPage.jsx` calling `fetchListingById(id)` (`GET /api/listings/:id`) with multi-image gallery (prev/next controls, counter, thumbnail strip, native `<dialog>` full-size lightbox, placeholder fallback), title, rent/deposit, location (`locality`, `city`, optional `address`), description, category, facilities grid, availability status badge & description, public owner summary, and loading/not-found/error-with-retry states.
+- Registered `/listings/:id` and updated `resolvePageTitle()` in `client/src/App.jsx`.
+- Added `"View public page"` button linking active owner listings to `/listings/:id` in `OwnerDashboardPage.jsx`.
+- Left favourites, enquiries, and sample browsing cards untouched as requested.
+- Verified `oxlint` (`0` warnings, `0` errors across 42 files) and `vite build` (`3.08s`).
+- Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-24 — Phase 4, Task 2: Live Listing Discovery (`/listings`)
+- Added `fetchListings(params)` to `client/src/services/api.js` calling `GET /api/listings` with clean query parameter serialization.
+- Replaced `sampleListings.js` on `client/src/pages/ListingsPage.jsx` with live MongoDB-backed discovery: URL-synced search (`q`), `city`, `locality`, `category`, `minRent`/`maxRent` (with inline validation), multi-select `facilities`, `availability`, `sort` (`newest`, `price_asc`, `price_desc`), pagination (`limit=9`, page reset on filter/sort change), 200ms fetch debounce + race-condition cancellation guard, active filter chips, skeleton loading, empty, error, and retry states.
+- Updated `client/src/components/listings/ListingCard.jsx` to support both live API shape and `HomePage` sample shape, format facility labels, and link every live listing card (image, title, `"View details"`) to `/listings/:id`.
+- Left favourites and enquiries deferred; did not modify unrelated files or backend code.
+- Verified `npm --prefix server test` (**45/45 passed**, `6.66s`), `oxlint` (**0/0**, 42 files), and `vite build` (`2.72s`).
+- Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-25 — Demo Discovery Seed Script (`server/src/scripts/seedDemoListings.js`)
+- Added idempotent demo seed/cleanup script using existing `Listing` schema (`[RD-DEMO-SEED: RD-DEMO-01]`..`15` marker inside `description`, `images: []`, `moderationStatus: 'active'`, validated via `validateCreateListingBody()`).
+- Added npm scripts in `server/package.json`: `seed:demo`, `seed:demo:status`, `seed:demo:dry-run`, `seed:demo:clean`; added script to `check`.
+- Seeded 15 realistic listings across Indore (5), Bhopal (5), and Ujjain (5), covering `room`/`pg`/`flat`/`apartment`, rents ₹3,200–₹14,800, facilities incl. `wifi`, `ac`, `parking`, `furnished`, `kitchen`, `laundry`, and statuses `available` (11), `occupied` (2), `paused` (2), dynamically assigned to the existing active MongoDB owner (`realListingCount: 1` untouched).
+- Verified idempotency (`Inserted: 0, Skipped: 15`) and probed real `app.js` `GET /api/listings` across 18 filter/sort/pagination queries against MongoDB Atlas (all HTTP `200`).
+- Updated `PROJECT_MEMORY.md`, `TASK_TRACKER.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-25 — Phase 4, Task 3: Favourites (Full Stack)
+- **Backend:** Added Mongoose `Favorite` model (`server/src/models/Favorite.js`, unique `{ userId: 1, listingId: 1 }` compound index, safe `serializeFavorite` handling deleted/hidden listings without leaking owner PII), `favoriteController.js`, and renter-only `favoriteRoutes.js` mounted at `/api/favorites` (`GET /ids`, `GET /`, `POST /:listingId`, `DELETE /:listingId`) with duplicate prevention (`409` + race `11000`), per-user isolation, and safe deletion of removed listings.
+- **Backend Tests:** Added `server/tests/favoriteApi.test.js` (`npm --prefix server test`: **51/51 passed** across 14 suites), updated `check` script, and verified real `app.js` `401` responses on all 4 routes.
+- **Frontend:** Added `favoriteValidation.js` (`12/12` assertions), API helpers in `services/api.js`, `FavoritesContext`/`FavoritesProvider` wired in `main.jsx`, reusable `FavoriteButton` (icon + labeled button variants) integrated into `ListingCard` and `ListingDetailPage`, renter-protected `FavoritesPage` (`/favorites`, handling removed/unavailable listings cleanly with remove buttons and pagination), and renter `Saved` count link in `Navbar.jsx`.
+- **Verification:** `oxlint` (**0/0**, 47 files) and `vite build` (`4.34s`). Enquiries and messaging remain deferred to Phase 5.
+- Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `DATABASE_SCHEMA.md`, `API_DOCUMENTATION.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-25 — Phase 5, Task 1: Enquiry System (Full Stack)
+- **Backend:** Added Mongoose `Enquiry` model (`server/src/models/Enquiry.js`, statuses `pending`/`responded`/`closed`, partial unique index preventing duplicate active enquiries per renter+listing, minimal PII participant serialization), `enquiryValidation.js`, `enquiryController.js`, and `enquiryRoutes.js` mounted at `/api/enquiries` (`POST /` renter-only, `GET /sent` renter-only, `GET /received` owner-only with counts, `PATCH /:id/status` listing-owner-only). Never modifies `Listing.availabilityStatus`.
+- **Backend Tests:** Added `server/tests/enquiryApi.test.js` (`npm --prefix server test`: **57/57 passed** across 16 suites), updated `check` script, and verified real `app.js` `401` responses on all 4 routes.
+- **Frontend:** Added `enquiryValidation.js` (`10/10` assertions), API helpers in `services/api.js`, `EnquiryForm.jsx` embedded in `ListingDetailPage.jsx`, renter-protected `MyEnquiriesPage.jsx` (`/enquiries`), `OwnerEnquiriesSection.jsx` rendered in `OwnerDashboardPage.jsx`, and renter `Enquiries` link in `Navbar.jsx`.
+- **Verification:** `oxlint` (**0/0**, 51 files) and `vite build` (`2.08s`). Socket.IO, real-time messaging, and phone contact remain deferred to later Phase 5 tasks.
+- Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `DATABASE_SCHEMA.md`, `API_DOCUMENTATION.md`, `DECISIONS.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-25 — Phase 5, Task 2: Real-Time Messaging with Socket.IO
+- **Dependencies:** Installed `socket.io` (`server/`) and `socket.io-client` (`client/`, `0` vulnerabilities). Added `VITE_SOCKET_URL` to `client/.env.example`.
+- **Backend:** Added enquiry-linked Mongoose `Message` model (`server/src/models/Message.js`, unique partial `clientMessageId` dedup index, no duplicate `Conversation` collection per **D-011**), `messageValidation.js`, shared `messageService.js`, `/api/messages` REST APIs (`messageController.js`, `messageRoutes.js`: unread count, conversations list, paginated chronological history, REST send fallback, mark-read), and Firebase-authenticated `socket/socketServer.js` wired into `http.createServer(app)` in `server.js`.
+- **Backend Tests:** Added `server/tests/messaging.test.js` (`npm --prefix server test`: **64/64 passed** across 19 suites), updated `check` script, and verified real `app.js` `401` responses on all 5 `/api/messages/*` routes.
+- **Frontend:** Added `messageValidation.js` (`7/7` assertions), `services/socket.js`, `services/api.js` message helpers, `MessagesContext`/`MessagesProvider` (wired in `main.jsx`), responsive two-pane `MessagesPage.jsx` (`/messages`, `/messages/:enquiryId`) with REST fallback, reconnect handling, duplicate prevention, unread badges, read ticks, and closed-thread lock banner; added `Messages` link + live unread count in `Navbar.jsx`, and thread links in `MyEnquiriesPage.jsx` / `OwnerEnquiriesSection.jsx`.
+- **Verification:** Fixed 1 `oxlint` warning in `MessagesProvider.jsx`; verified `oxlint` (**0/0**, 56 files) and `vite build` (`1.63s`). Phone contact and online payments remain excluded.
+- Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `DATABASE_SCHEMA.md`, `API_DOCUMENTATION.md`, `SECURITY.md`, `DECISIONS.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-25 — Unread Count & Read-Status Synchronization Fix
+- **Backend:** Updated `messageService.js`, `socketServer.js`, and `messageController.js` to return and broadcast MongoDB-authoritative `conversationUnreadCount`, `recipientUnreadCount`, `readerId`, and `readerUnreadCount`, and consolidated `messages:read` into a single chained room emit (`enquiry:<id>`, `user:<other>`, `user:<reader>`) to eliminate missing reader events and duplicates.
+- **Frontend:** Updated `MessagesProvider.jsx` (user-scoped unread state, immediate socket payload updates with REST fallback) and `MessagesPage.jsx` (removed `connected` dependency churn causing thread reload races, synced `totalUnread` from `fetchConversations`, added REST fallback on `markThreadRead`, preserved sender row unread counts, and applied cross-tab `messages:read` clears).
+- **Tests & Checks:** Extended `server/tests/messaging.test.js`; verified `server` (`64/64` passed), `client` `oxlint` (`0/0`, 56 files), and `vite build` (`2.08s`).
+- Updated `TESTING.md` and `CHANGELOG.md`.
+
+### 2026-12-25 — Phase 6, Step 1: Security Hardening
+- Installed `helmet` and `express-rate-limit` in `server/` (`0` audit vulnerabilities).
+- Created `server/src/middleware/rateLimit.js` (named `{ rateLimit }` import, draft-7 `RateLimit` headers, JSON `429` envelope matching `errorHandler.js`, `generalApiLimiter` 300/15m skipping `/api/health`, plus strict write limiters: `authSyncLimiter` 20/15m, `listingWriteLimiter` 30/15m, `enquiryWriteLimiter` 15/15m, `messageWriteLimiter` 30/1m).
+- Updated `server/src/app.js` (production `trust proxy = 1` for Render, `helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } })` before CORS/parsers, `/api` general limiter) and attached route-level strict limiters in `userRoutes.js`, `listingRoutes.js`, `enquiryRoutes.js`, and `messageRoutes.js` without altering auth/ownership/Multer ordering.
+- Added `server/tests/securityHardening.test.js` and updated `check` script; verified **69/69 passed** across 21 suites and `0` deprecation warnings after named-export fix.
+- Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `SECURITY.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-25 — Phase 6, Step 2: Report Model, API & Listing Report Modal
+- **Backend:** Added Mongoose `Report` model (`server/src/models/Report.js`, `listing`/`user` targets, 6 reasons, statuses `open`/`reviewed`/`resolved`/`dismissed`, partial unique open-report index), `reportValidation.js`, `reportController.js`, `reportRoutes.js` mounted at `/api/reports` (`POST /` with `reportWriteLimiter` 10/15m, target existence validation, self-report blocking, duplicate `409` + race `11000`).
+- **Backend Tests:** Added `server/tests/reportApi.test.js` (`npm --prefix server test`: **73/73 passed** across 23 suites), updated `check` script, and verified real `app.js` `401` + `RateLimit` header probe.
+- **Frontend:** Added `submitReport()` in `client/src/services/api.js`, `ReportDialog.jsx` (native `<dialog>`, guest login prompt, validation, loading/duplicate submit lock, success/error feedback), and `"Report this listing"` action on `ListingDetailPage.jsx`.
+- **Verification:** `oxlint` (**0/0**, 57 files) and `vite build` (`2.36s`). Admin dashboard remains deferred to Phase 6 Steps 3–4.
+- Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `DATABASE_SCHEMA.md`, `API_DOCUMENTATION.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-25 — Phase 6, Step 3: Admin Backend APIs & CLI Promotion Script
+- Added `server/src/utils/adminValidation.js`, `server/src/controllers/adminController.js` (`serializeAdminUser` explicitly omits `firebaseUid`), and `server/src/routes/adminRoutes.js` mounted at `/api/admin` (`authenticate` + `requireRole('admin')`): `GET /stats`, `GET /users`, `PATCH /users/:id/status` (blocks self-suspension `400` and suspending other admins `403`; disconnects live Socket.IO sockets on suspension), `GET /listings`, `PATCH /listings/:id/moderation`, `DELETE /listings/:id` (with Cloudinary `deleteImages` cleanup), `GET /reports` (safe target hydration), and `PATCH /reports/:id` (`reviewed`/`resolved`/`dismissed` + `resolvedBy`).
+- Added local-only CLI promotion script `server/src/scripts/promoteAdmin.js` (`npm --prefix server run admin:promote -- --email <email>`).
+- Added `server/tests/adminApi.test.js` (`npm --prefix server test`: **77/77 passed** across 25 suites), updated `check` script, probed `401` on all 8 real `app.js` admin routes, and verified safe CLI invalid-email exit. Frontend admin dashboard remains deferred to Step 4.
+- Updated `API_DOCUMENTATION.md`, `DATABASE_SCHEMA.md`, `SECURITY.md`, `TESTING.md`, `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, and `CHANGELOG.md`.
+
+### 2026-12-25 — Phase 6, Step 4: Frontend Admin Dashboard UI (`/admin`)
+- Added 8 reusable admin API helpers to `client/src/services/api.js` following existing Bearer ID token handling.
+- Added modular components under `client/src/components/admin/`: `AdminUsersTab.jsx` (search, role/status filters, pagination, `ConfirmDialog` suspend/reactivate, protected self/admin rows), `AdminListingsTab.jsx` (all listings incl. hidden/removed, search/filters, moderation status + note editor, permanent delete with `ConfirmDialog` & Cloudinary cleanup message), and `AdminReportsTab.jsx` (status/target filters, pagination, target/reporter context, review/resolve/dismiss + admin notes).
+- Added `AdminDashboardPage.jsx` (`/admin`, `ProtectedRoute` + `RoleRoute allowedRoles={['admin']}`, live KPIs from `GET /api/admin/stats`, zero hardcoded numbers) and admin-only `Admin` link in `Navbar.jsx` (desktop & mobile).
+- Verified `oxlint` (**0/0**, 61 files) and `vite build` (`1.95s`). Backend APIs unchanged; Phase 7 deployment not started.
+- Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `API_DOCUMENTATION.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-25 — Phase 6 Final Verification
+- Re-ran full automated suite with zero application code changes needed: `server` `check` (exit `0`, 55 JS files), `server` `test` (**25 suites, 77/77 passed, 0 failed, 0 skipped, 0 todo**, `15.93s`), `client` `oxlint` (**0 warnings, 0 errors**, 61 files), and `client` `vite build` (`2.21s`, 2335 modules).
+- Verified `10` backend test files cover every model, validator, controller, route, middleware, and Socket.IO handler; confirmed `0` secret leaks in `client/src/**` and no `.env` or credential files in `git status`.
+- Updated `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, `TASK_TRACKER.md`, `TESTING.md`, and `CHANGELOG.md`.
+
+### 2026-12-26 — Phase 7, Step 1: Backend Production Configuration
+- Updated `server/src/config/env.js` with `parseClientOrigins()` to strip trailing slashes, support comma-separated origins, preserve localhost defaults in development, and throw on missing/blank `CLIENT_ORIGIN` in production.
+- Updated `server/src/middleware/errorHandler.js` to respect `err.status` alongside `err.statusCode` and map `entity.parse.failed` → `400 INVALID_JSON` and `entity.too.large` → `413 PAYLOAD_TOO_LARGE` without exposing stack traces.
+- Extended `server/tests/securityHardening.test.js` (`npm --prefix server test`: **26 suites, 80/80 passed**, `18.37s`, 0 warnings).
+- Updated `CHANGELOG.md` and `TESTING.md`.
+
+### 2026-12-26 — Phase 7, Step 2: Vercel SPA Routing & Frontend Production Config
+- Created `client/vercel.json` rewriting `/(.*)` to `/index.html` so React Router deep links work on reload/direct open on Vercel.
+- Updated `client/src/services/api.js` (exported `resolveApiBaseUrl()` — fails with clear `CONFIG_ERROR` in production if `VITE_API_BASE_URL` is missing, preserves localhost fallback in dev, strips trailing slashes).
+- Updated `client/src/services/socket.js` (exported `resolveSocketUrl()` — fails clearly in production if `VITE_SOCKET_URL` is missing, preserves dev fallback and trailing-slash stripping).
+- Verified `client/vercel.json`, config guard assertions (**7/7 passed**), `oxlint` (**0/0**, 61 files), and `vite build` (`2.12s`). No backend files modified; nothing deployed.
+- Updated `TESTING.md` and `CHANGELOG.md`.

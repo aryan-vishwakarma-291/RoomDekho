@@ -1,7 +1,7 @@
 # RoomDekho — Testing Strategy & Results
 
-**Status:** Phase 1 & Phase 2 Code Verified (Server Tests 24/24, Client Lint/Build Passed); Live E2E Auth Pending `client/.env`  
-**Last Updated:** 2026-12-23
+**Status:** Phase 1–3 Backend + Cloudinary Image API + Owner UI Code Verified (Server Tests 45/45, Client Build Passed); Live E2E Pending  
+**Last Updated:** 2026-12-24
 
 ---
 
@@ -22,10 +22,10 @@
 | T-201 | 2 | Auth (Unit) | Verify `verifyFirebaseToken` middleware, `extractBearerToken`, and `normalizePrivateKey` (`node --test`) | `401` missing/malformed/expired/revoked/invalid tokens, `503` unconfigured, `500` unexpected, valid sets `req.firebaseUser` without trusting `role` | `npm --prefix server test`: **14/14 passed** (0 failed, 1.88s) with mocked verifier; `npm --prefix server run check` exited `0`. | Passed (Mocked) |
 | T-202 | 2 | Auth E2E (Live) | Register, login, persist session across reload, update `/profile`, logout, verify `401`/`403` live | Real Firebase ID token verifies and syncs with MongoDB | Not run — `client/.env` (`VITE_FIREBASE_*`) not created yet. | Blocked |
 | T-203 | 2 | RBAC & Tampering | Attempt `role: "admin"` on `/api/users/sync`, `role`/`status` on `/api/users/me`, `requireRole`, and suspended account checks | `400` on tampering, `403` on wrong role/suspended | `server/tests/userApi.test.js`: **10/10 passed** (24/24 total). Real `app.js` returned `401` on all 3 unauthenticated `/api/users/*` routes. | Passed (Mocked) |
-| T-301 | 3 | Listing CRUD | Owner creates listing with multiple photos | Saved in MongoDB with Cloudinary URLs | Not run | Planned |
-| T-302 | 3 | Ownership | Owner A tries to edit/delete Owner B's listing | Returns `403 Forbidden` | Not run | Planned |
-| T-303 | 3 | Availability | Owner toggles `available` → `occupied` → `paused` | Status persists; public list respects it | Not run | Planned |
-| T-304 | 3 | Upload Security | Upload unsupported MIME type or oversized file | Rejected with `400 Bad Request` | Not run | Planned |
+| T-301 | 3 | Listing CRUD | Create, list public active, get by ID, get mine, update, toggle availability, delete (`listingApi.test.js`) | JSON CRUD + filtering + sorting + pagination work cleanly | `server/tests/listingApi.test.js`: **12/12 passed** (36/36 total). Real `app.js` returned `401` on protected routes and `400` on invalid `:id`. *(Cloudinary uploads deferred.)* | Passed (Mocked) |
+| T-302 | 3 | Ownership | Owner B tries to edit, toggle availability, or delete Owner A's listing; renter tries writes | Returns `403 Forbidden` | Verified in `server/tests/listingApi.test.js` — all cross-owner & renter mutations return `403`; hidden/removed return `404` publicly. | Passed (Mocked) |
+| T-303 | 3 | Availability | Owner toggles `available` → `occupied` → `paused` | Status persists; invalid status rejected (`400`) | Verified in `server/tests/listingApi.test.js` (`403` wrong owner, `400` invalid enum, `200` owner update). | Passed (Mocked) |
+| T-304 | 3 | Upload Security | Upload unsupported MIME type, spoofed magic bytes, oversized (`>5 MB`), `>8` total, cross-owner, and foreign `publicId` delete | Rejected with `400`/`403`/`404` | `server/tests/listingImages.test.js`: **9/9 passed** (45/45 total). Includes multi-image upload, DB-failure rollback, and listing-delete cleanup checks. | Passed (Mocked) |
 | T-401 | 4 | Public Browse | Guest searches city/locality, filters, sorts | Returns matching active listings; URL synced | Not run | Planned |
 | T-402 | 4 | Favourites | Guest clicks Save Favourite | Redirects to login | Not run | Planned |
 | T-403 | 4 | Favourites | Logged-in renter saves & removes favourite | Persists across page reloads | Not run | Planned |
@@ -72,6 +72,125 @@
   - 6 suites, **24 tests, 24 passed, 0 failed** on Node `v22.18.0`.
   - Covered Mongoose `User` validation/defaults/`serializeUser`, `validateSyncBody`/`validateUpdateProfileBody` (whitelisting & blocking `role`/`status`/`firebaseUid`/`email`/NoSQL objects), `attachUser` (`401`/`404`/`403 ACCOUNT_SUSPENDED`), `requireRole` (`403 FORBIDDEN`/`403 ACCOUNT_SUSPENDED`), and Express HTTP flows for `POST /api/users/sync`, `GET /api/users/me`, `PATCH /api/users/me`.
   - Verified real `server/src/app.js` returns `401` for unauthenticated `GET /api/users/me`, `POST /api/users/sync`, and `PATCH /api/users/me`.
+- **2026-12-26 (Phase 7, Step 2 — Vercel SPA Routing & Frontend Production Config):**
+  - Created `client/vercel.json` with SPA rewrite `/(.*) -> /index.html` and verified valid JSON + rule via Node assertion check.
+  - Updated `client/src/services/api.js` (`resolveApiBaseUrl`) and `client/src/services/socket.js` (`resolveSocketUrl`) to strip trailing slashes, preserve localhost defaults in development, and fail clearly in production when `VITE_API_BASE_URL` or `VITE_SOCKET_URL` is missing.
+  - Ran Node ESM assertion check on `resolveApiBaseUrl()` and `resolveSocketUrl()`: **7/7 assertions passed**.
+  - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`229ms`, 61 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `2.12s` (`2335` modules; `dist/assets/index-NEX27USP.css` `52.47 kB`, `index-BpvPRxxH.js` `676.09 kB`; informational `>500 kB` chunk-size advisory).
+- **2026-12-26 (Phase 7, Step 1 — Backend Production Configuration Fixes):**
+  - Updated `server/src/config/env.js` (`parseClientOrigins`), `server/src/middleware/errorHandler.js`, and `server/tests/securityHardening.test.js`.
+  - Ran `npm --prefix server run check`: **passed** (exit code `0`, 55 JS files).
+  - Ran `npm --prefix server test` (`node --test`): **26 suites, 80 tests, 80 passed, 0 failed, 0 skipped, 0 todo** (`18.37s`, 0 warnings). Added assertions covering trailing-slash `CLIENT_ORIGIN` normalization, comma-separated origins, preserved dev defaults, fail-fast missing/blank `CLIENT_ORIGIN` in production (both unit & subprocess), malformed JSON (`400 INVALID_JSON`, no stack trace), and oversized JSON (`413 PAYLOAD_TOO_LARGE`).
+- **2026-12-25 (Phase 6 — Final Automated Verification):**
+  - `npm --prefix server run check`: **passed** (exit code `0`, 55 JS files).
+  - `npm --prefix server test` (`node --test`): **25 suites, 77 tests, 77 passed, 0 failed, 0 skipped, 0 todo** (`15.93s`, 0 warnings) across all 10 test files (`authMiddleware`, `userApi`, `listingApi`, `listingImages`, `favoriteApi`, `enquiryApi`, `messaging`, `securityHardening`, `reportApi`, `adminApi`).
+  - `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`189ms`, 61 files, 104 rules).
+  - `npm --prefix client run build` (`vite build`): **passed** in `2.21s` (`2335` modules; `dist/assets/index-NEX27USP.css` `52.47 kB`, `index-Dg1rKaNI.js` `675.31 kB`; informational `>500 kB` chunk-size advisory — code-splitting recommended for Phase 7).
+  - Secret hygiene check: `0` matches for `CLOUDINARY_API_SECRET`, `FIREBASE_PRIVATE_KEY`, `MONGODB_URI`, or private key headers in `client/src/**`; `server/.env.example` contains variable names with blank values only; `git status --short` shows zero `.env` or credential files.
+  - Gaps noted honestly: No automated frontend component/E2E test runner exists yet, and live browser testing remains blocked here (Chrome `DevToolsActivePort` unavailable).
+- **2026-12-25 (Phase 6, Step 4 — Frontend Admin Dashboard UI):**
+  - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`201ms`, 61 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `1.95s` (`2335` modules; `dist/assets/index-NEX27USP.css` `52.47 kB`, `index-Dg1rKaNI.js` `675.31 kB`; informational `>500 kB` chunk-size advisory — code-splitting planned in Phase 7).
+  - Live browser E2E testing of `/admin` (responsive layouts, pagination, filters, confirmation dialogs, and admin vs non-admin route access) was **not** executed here (Chrome `DevToolsActivePort` unavailable).
+- **2026-12-25 (Phase 6, Step 3 — Admin Backend APIs & CLI Promotion Script):**
+  - Ran `npm --prefix server run check`: **passed** (exit code `0`, 55 JS files).
+  - Ran `npm --prefix server test` (`node --test`): **25 suites, 77/77 passed, 0 failed** (`15.21s`, 0 warnings). Covered all 8 `/api/admin/*` endpoints, `401` unauthenticated, `403` renter/owner/suspended admin, `firebaseUid` omission across user & report payloads, stats aggregation, self-suspension (`400`) and other-admin suspension (`403`) blocks, immediate Socket.IO room disconnect on suspension, listing moderation & public visibility exclusion, permanent delete with Cloudinary cleanup, and report review/resolve/dismiss with `resolvedBy`.
+  - Probed real `server/src/app.js`: all 8 `/api/admin/*` routes returned `401` unauthenticated.
+  - Verified `npm --prefix server run admin:promote -- --email invalid-email` exited with code `1` and usage message without touching MongoDB.
+  - Live promotion against MongoDB Atlas was **not** executed (left for the user to promote their chosen email locally).
+- **2026-12-25 (Phase 6, Step 2 — Report Model, API & Listing Report Modal):**
+  - Ran `npm --prefix server run check`: **passed** (exit code `0`, 50 JS files).
+  - Ran `npm --prefix server test` (`node --test`): **23 suites, 73/73 passed, 0 failed** (`15.45s`, 0 warnings). Covered `Report` schema validation & partial unique open-report index, invalid target types/IDs/reasons/tampered fields/short `"other"` details (`400`), unauthenticated (`401`) & suspended (`403`) blocks, missing/hidden listing & missing user (`404`), self-report blocking for both listing and user (`400`), valid listing & user submissions (`201`), duplicate open report (`409`) & `11000` race handling.
+  - Probed real `server/src/app.js`: `POST /api/reports` returned `401` with draft-7 `RateLimit` header.
+  - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`292ms`, 57 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `2.36s` (`2331` modules; `dist/assets/index-n3Q_Vx1l.css` `51.53 kB`, `index-CdDRztdA.js` `641.18 kB`; informational `>500 kB` chunk-size advisory).
+  - Live browser report dialog E2E was **not** executed here (Chrome `DevToolsActivePort` unavailable).
+- **2026-12-25 (Phase 6, Step 1 — Security Hardening: Helmet, Rate Limiting & Trust Proxy):**
+  - Installed `helmet` and `express-rate-limit` (`0` vulnerabilities) in `server/`.
+  - Ran `npm --prefix server run check`: **passed** (exit code `0`, 45 JS files).
+  - Ran `npm --prefix server test` (`node --test`): **21 suites, 69/69 passed, 0 failed** (`12.59s`). Covered Helmet headers (`x-content-type-options: nosniff`, `x-frame-options: SAMEORIGIN`, `cross-origin-resource-policy: cross-origin`, `x-powered-by` removed, `referrer-policy`), CORS allow/deny compatibility, `/api/health` skipped by limiter, `429` JSON envelope matching `errorHandler.js`, strict `POST /api/enquiries` `429` enforcement after 15 requests, production `trust proxy = 1` via isolated subprocess, and existing auth/listing/Cloudinary/favourites/enquiries/messaging/Socket.IO suites.
+  - Caught & fixed 1 deprecation warning (`express-rate-limit` named import `{ rateLimit }`), re-ran `check` + `node --test server/tests/securityHardening.test.js` → **5/5 passed, 0 warnings** (`8.16s`).
+  - Live Render production proxy headers remain to be re-verified after deployment (Phase 7).
+- **2026-12-25 (Unread Count & Read-Status Sync Fix):**
+  - Updated `messageService.js`, `socketServer.js`, `messageController.js`, `MessagesProvider.jsx`, `MessagesPage.jsx`, and `server/tests/messaging.test.js`.
+  - Ran `npm --prefix server run check`: **passed** (exit code `0`).
+  - Ran `npm --prefix server test` (`node --test`): **19 suites, 64/64 passed, 0 failed** (`6.94s`, 0 warnings). Verified authoritative `conversationUnreadCount` / `recipientUnreadCount` increments (`1 → 2`), single deduplicated `messages:read` targeting `enquiry:<id>` + both participants, `readAt` persisted on reload, and separate user unread isolation.
+  - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`260ms`, 56 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `2.08s` (`2330` modules; `dist/assets/index-Bq_qvJ7J.css` `51.45 kB`, `index-2cTxj8A1.js` `634.97 kB`).
+  - Live two-tab browser retesting was **not** executed here (Chrome `DevToolsActivePort` unavailable).
+- **2026-12-25 (Phase 5, Task 2 — Real-Time Messaging with Socket.IO):**
+  - Ran `npm --prefix server run check`: **passed** (exit code `0`, includes `Message.js`, `messageValidation.js`, `messageService.js`, `messageController.js`, `messageRoutes.js`, `socketServer.js`, `messaging.test.js`).
+  - Ran `npm --prefix server test` (`node --test`): **19 suites, 64 tests, 64 passed, 0 failed** (`6.32s`, 0 warnings). Covered `Message` schema/indexes (unique partial `clientMessageId`), `messageValidation` (empty/max-length/spoofed `senderId`/`recipientId` rejection), serializer PII stripping, REST `401`/`403` (admin/suspended/non-participant), chronological paginated history, closed enquiry readable vs write-blocked (`403 ENQUIRY_CLOSED`), persist-before-broadcast ordering, duplicate `clientMessageId` suppression, unread counts + mark-read emission, and Socket.IO handshake auth (`AUTH_MISSING_TOKEN`, `AUTH_INVALID_TOKEN`, `ACCOUNT_SUSPENDED`, `FORBIDDEN`, valid owner).
+  - Probed real `server/src/app.js`: all 5 `/api/messages/*` routes returned `401` unauthenticated.
+  - Ran `npm --prefix client run lint` (`oxlint`): initially reported 1 `react(set-state-in-effect)` warning in `MessagesProvider.jsx`; refactored initial unread hydration to inline async function with cancellation guard and re-ran → **0 warnings, 0 errors** (`141ms`, 56 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `1.63s` (`2330` modules; `dist/assets/index-Bq_qvJ7J.css` `51.45 kB`, `index-BkMCkxT5.js` `633.89 kB`; informational `>500 kB` chunk-size advisory).
+  - Ran Node ESM assertion check on `client/src/utils/messageValidation.js`: **7/7 assertions passed**.
+  - Live two-tab Socket.IO browser messaging E2E against MongoDB Atlas was **not** executed here (Chrome `DevToolsActivePort` unavailable).
+- **2026-12-25 (Phase 5, Task 1 — Enquiry System Full Stack):**
+  - Ran `npm --prefix server run check`: **passed** (exit code `0`, includes `Enquiry.js`, `enquiryValidation.js`, `enquiryController.js`, `enquiryRoutes.js`, `enquiryApi.test.js`).
+  - Ran `npm --prefix server test` (`node --test`): **16 suites, 57 tests, 57 passed, 0 failed** (`6.35s`, 0 warnings). Covered `Enquiry` schema defaults/enum/partial unique index, `enquiryValidation` allowlist & tampering rejection, participant PII stripping, renter/owner/suspended RBAC (`401`/`403`), hidden listing rejection (`404`), duplicate active enquiry prevention (`409` + concurrent `11000` race), re-enquiring allowed after `closed`, owner status updates (`pending` → `responded` → `closed`) with optional `ownerResponse`, strict owner isolation, deleted listing handling, and verifying `Listing.availabilityStatus` never changes.
+  - Probed real `server/src/app.js`: `POST /api/enquiries`, `GET /api/enquiries/sent`, `GET /api/enquiries/received`, and `PATCH /api/enquiries/:id/status` all returned `401` unauthenticated.
+  - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`194ms`, 51 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `2.08s` (`2295` modules; `dist/assets/index-CUoVwUJd.css` `49.46 kB`, `index-Ce00lALc.js` `569.63 kB`; informational `>500 kB` chunk-size advisory).
+  - Ran Node ESM assertion check on `client/src/utils/enquiryValidation.js`: **10/10 assertions passed**.
+  - Live browser E2E enquiry submission and owner response flow was **not** executed here (Chrome `DevToolsActivePort` unavailable).
+- **2026-12-25 (Phase 4, Task 3 — Favourites Full Stack):**
+  - Ran `npm --prefix server run check`: **passed** (exit code `0`, includes `Favorite.js`, `favoriteController.js`, `favoriteRoutes.js`, `favoriteApi.test.js`).
+  - Ran `npm --prefix server test` (`node --test`): **14 suites, 51 tests, 51 passed, 0 failed** (`5.11s`, 0 warnings). Covered `Favorite` schema validation & unique `{ userId: 1, listingId: 1 }` index, `serializeFavorite` (active/hidden/deleted + no owner PII leak), `401` unauthenticated, `403` owner/admin/suspended, per-user isolation, `400` invalid ObjectId & limit, `404` missing/hidden/removed on save, `409` duplicate + concurrent `11000` race, saving active `occupied` listing, and removing deleted listing from own favourites.
+  - *Initial test bug caught & fixed:* `favoriteApi.test.js` passed `verifyIdToken` instead of `verifyToken` to `createVerifyFirebaseToken()`, causing the real Firebase Admin SDK to reject stub tokens with `401`; corrected option name and re-ran to `51/51`.
+  - Probed real `server/src/app.js`: `GET /api/favorites`, `GET /api/favorites/ids`, `POST /api/favorites/:id`, and `DELETE /api/favorites/:id` all returned `401` unauthenticated.
+  - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`205ms`, 47 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `4.34s` (`2291` modules; `dist/assets/index-5TUFKQIs.css` `48.02 kB`, `index-CVy-enfM.js` `545.18 kB`; informational `>500 kB` chunk-size advisory).
+  - Ran Node ESM assertion check on `client/src/utils/favoriteValidation.js`: **12/12 assertions passed**.
+  - Live browser E2E favourite persistence across reload was **not** executed here (Chrome `DevToolsActivePort` unavailable).
+- **2026-12-25 (Demo Discovery Seed Script & Live `GET /api/listings` Verification):**
+  - Ran `npm --prefix server run check`: **passed** (exit code `0`, includes `src/scripts/seedDemoListings.js`).
+  - Ran `npm --prefix server run seed:demo:status`: connected to MongoDB `roomdekho`; found `1` active owner, `1` active renter, `1` real existing listing, `0` demo listings.
+  - Ran `npm --prefix server run seed:demo:dry-run`: validated all 15 payloads via `validateCreateListingBody()` (`wouldInsertCount: 15`, `alreadyPresentDemoCount: 0`).
+  - Ran `npm --prefix server run seed:demo` (1st run): **Inserted: 15, Skipped: 0, Owners used: 1, Real listings untouched: 1**.
+  - Ran `npm --prefix server run seed:demo` (2nd run — idempotency): **Inserted: 0, Skipped: 15, Real listings untouched: 1**.
+  - Probed real `server/src/app.js` against live MongoDB Atlas (`GET /api/listings`, 18 queries): all returned HTTP `200`:
+    - Pagination (`limit=9`): `page=1` → 9 items, `page=2` → 7 items (`total: 16`, `totalPages: 2`).
+    - Cities: Indore `6` (1 real + 5 demo), Bhopal `5`, Ujjain `5`.
+    - Categories: `room` `5`, `pg` `4`, `flat` `4`, `apartment` `3`.
+    - Rent range (`minRent=3000&maxRent=15000`): `16` total.
+    - Facilities: `wifi,ac` `8`, `kitchen,parking` `7`, `laundry,furnished` `5`.
+    - Availability: `available` `12`, `occupied` `2`, `paused` `2`.
+    - Sorting: `price_asc` → `[3200, 3800, 4500]`, `price_desc` → `[14800, 13500, 12500]`.
+  - `--clean` was **not** executed against the live DB so demo listings remain available for discovery testing.
+- **2026-12-24 (Phase 4, Task 2 — Live Listing Discovery):**
+  - Ran `npm --prefix server run check` & `npm --prefix server test`: **12 suites, 45/45 passed, 0 failed** (`6.66s`, 0 warnings).
+  - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`189ms`, 42 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `2.72s` (`2286` modules; `dist/assets/index-CfUG9wIH.css` `46.73 kB`, `index-Asp_7pHM.js` `533.02 kB`).
+  - Live interactive browser verification against MongoDB Atlas was **not** executed here (Chrome `DevToolsActivePort` unavailable).
+- **2026-12-24 (Phase 4, Task 1 — Standalone `/listings/:id` Detail Page):**
+  - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`174ms`, 42 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `3.08s` (`2286` modules; `dist/assets/index-DTolNMdi.css` `46.55 kB`, `index-g8xlCpze.js` `525.21 kB`).
+  - Live browser rendering of `/listings/:id` against a real MongoDB listing was **not** executed here (requires live running server/client; Chrome `DevToolsActivePort` unavailable).
+- **2026-12-24 (Phase 3, Step 4 — Frontend Multi-Image Upload & Gallery UI):**
+  - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`126ms`, 41 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `1.90s` (`2285` modules; `dist/assets/index-CJMSvVGi.css` `45.56 kB`, `index-Bt5xFePt.js` `512.16 kB`).
+  - Ran Node ESM assertion check on `validateSelectedImages()` and `getListingImageUrls()`: **10/10 assertions passed**.
+  - Live browser upload/remove against Cloudinary cloud API was **not** executed here.
+- **2026-12-24 (Phase 3, Step 3 — Cloudinary Listing Image Integration):**
+  - Ran `npm --prefix server run check`: **passed** (exit code `0` across all 26 JS files).
+  - Ran `npm --prefix server test` (`node --test`): **12 suites, 45 tests, 45 passed, 0 failed** (`7.72s`, 0 warnings). Covered magic-byte JPEG/PNG/WebP check, `cloudinaryService` mock upload/batch delete, pre-upload auth/owner checks (`401`/`403`), bad MIME/spoofed bytes/`>5 MB`/`>8` total (`400`), multi-image upload persisting URLs+`publicId`s, DB-write rollback cleanup, single-image removal (`400` URL rejected, `403` wrong owner, `404` foreign `publicId`, `200` owner remove), and automatic cleanup on `DELETE /api/listings/:id`.
+  - Probed real `server/src/app.js`: `POST` and `DELETE /api/listings/:id/images` both returned `401` unauthenticated.
+  - Verified `0` `CLOUDINARY` references in `client/src/**` and `client/.env.example`.
+  - Ran `npm --prefix client run build`: **passed** in `2.40s` (`2284` modules; `dist/assets/index-CWsfjFlt.css` `44.60 kB`, `index-acoEH02T.js` `503.95 kB`).
+  - Live upload/delete against Cloudinary cloud servers was **not** executed in automated tests (mocked SDK used).
+- **2026-12-24 (Phase 3, Step 2 — Frontend Listing Management):**
+  - Ran `npm --prefix client run lint` (`oxlint`): initially reported 2 `react(set-state-in-effect)` warnings in `OwnerDashboardPage.jsx` and `EditListingPage.jsx`; refactored initial fetch effects with cancellation guards and re-ran → **0 warnings, 0 errors** (`60ms`, 40 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `1.77s` (`2284` modules; `dist/assets/index-CWsfjFlt.css` `44.60 kB`, `index-acoEH02T.js` `503.95 kB`; Vite emitted an informational `>500 kB` chunk-size advisory — code-splitting planned for Phase 7).
+  - Ran Node ESM assertion check on `client/src/utils/listingValidation.js`: **12/12 assertions passed**.
+  - Live browser E2E owner dashboard CRUD against MongoDB Atlas was **not** executed (requires running both servers with interactive owner login; Chrome `DevToolsActivePort` remains unavailable).
+- **2026-12-24 (Phase 3, Step 1 — Backend Room Listing Management):**
+  - Ran `npm --prefix server run check`: **passed** (exit code `0` across all 22 JS files).
+  - Ran `npm --prefix server test` (`node --test`): **9 suites, 36 tests, 36 passed, 0 failed** (`3.75s`, 0 warnings). Covered `Listing` schema validation/defaults/`serializeListing`, `listingValidation` (dedupe, forbidden/unknown fields, partial location updates, ReDoS-safe query parsing), public `GET /api/listings` (active-only, filter, sort, pagination), `GET /api/listings/:id` (`400`/`404` hidden/removed), `GET /api/listings/mine`, `POST` (`401`/`403` renter/suspended/`400` tampering/`201` server `ownerId`), `PATCH` + `/availability` (strict ownership `403`), and `DELETE` (strict ownership `403`).
+  - *Initial test bug caught & fixed:* In-memory stub `matchesFilter` treated Mongoose `ObjectId` as an operator object; fixed by checking `!(cond instanceof mongoose.Types.ObjectId)`.
+  - Probed real `server/src/app.js`: `/mine`, `POST`, `PATCH`, `/availability`, and `DELETE` returned `401`; `GET /api/listings/bad-id` returned `400`.
+  - Live MongoDB Atlas CRUD persistence and Cloudinary uploads were **not** tested in this step.
 - **2026-12-23 (Phase 2, Step 4 — Frontend Firebase Auth):**
   - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`110ms`, 34 files).
   - Ran `npm --prefix client run build` (`vite build`): **passed** in `2.07s` (`2276` modules transformed; `dist/assets/index-eI-8BUg3.css` `43.70 kB`, `index-CULwWVJx.js` `472.52 kB`).

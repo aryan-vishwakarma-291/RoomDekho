@@ -1,8 +1,8 @@
 # RoomDekho — Database Schema
 
 **Database:** MongoDB Atlas (Mongoose ODM)  
-**Status:** Partial Implementation (`User` Model Implemented in `server/src/models/User.js`; Other Collections Planned)  
-**Last Updated:** 2026-12-23
+**Status:** All Core MVP Models Implemented (`User`, `Listing`, `Favorite`, `Enquiry`, `Message`, `Report` in `server/src/models/`; `conversations` superseded by **D-011**)  
+**Last Updated:** 2026-12-25
 
 ---
 
@@ -89,40 +89,31 @@ Indexes: `{ userId: 1, listingId: 1 }` (unique compound), `{ userId: 1, createdA
 | `ownerId` | `ObjectId` | Yes | Ref `User` (denormalized from listing for fast owner queries) |
 | `message` | `String` | Yes | Trimmed, 10–1000 chars |
 | `preferredMoveIn` | `Date` | No | Optional move-in date note |
-| `status` | `String` | Yes | Enum: `pending`, `replied`, `closed` (default `pending`) |
+| `status` | `String` | Yes | Enum: `pending`, `responded`, `closed` (default `pending`) |
 | `ownerResponse` | `String` | No | Optional owner reply note (max 1000 chars) |
 | `createdAt` / `updatedAt` | `Date` | Auto | Timestamps |
 
 > **Business Rule:** Creating, updating, or closing an `Enquiry` **never** changes `Listing.availabilityStatus`.
 
-Indexes: `{ ownerId: 1, status: 1, createdAt: -1 }`, `{ renterId: 1, createdAt: -1 }`, `{ listingId: 1 }`.
+Indexes: `{ listingId: 1, renterId: 1 }` (partial unique where `status` in `["pending", "responded"]`), `{ ownerId: 1, status: 1, createdAt: -1 }`, `{ renterId: 1, createdAt: -1 }`, `{ listingId: 1 }`.
 
-### 2.5 `conversations` (`Conversation`)
-
-| Field | Type | Required | Constraints / Notes |
-| --- | --- | --- | --- |
-| `_id` | `ObjectId` | Auto | Primary key |
-| `listingId` | `ObjectId` | Yes | Ref `Listing` |
-| `renterId` | `ObjectId` | Yes | Ref `User` |
-| `ownerId` | `ObjectId` | Yes | Ref `User` |
-| `lastMessageText` | `String` | No | Preview snippet (truncated) |
-| `lastMessageAt` | `Date` | No | Used for sorting inbox |
-| `createdAt` / `updatedAt` | `Date` | Auto | Timestamps |
-
-Indexes: `{ listingId: 1, renterId: 1, ownerId: 1 }` (unique), `{ renterId: 1, lastMessageAt: -1 }`, `{ ownerId: 1, lastMessageAt: -1 }`.
+### 2.5 `conversations` *(Superseded by D-011)*
+Each `Enquiry` document serves directly as the conversation/thread (`enquiryId`) between its `renterId` and `ownerId`. No separate `conversations` collection is created.
 
 ### 2.6 `messages` (`Message`)
 
 | Field | Type | Required | Constraints / Notes |
 | --- | --- | --- | --- |
 | `_id` | `ObjectId` | Auto | Primary key |
-| `conversationId` | `ObjectId` | Yes | Ref `Conversation`, indexed |
-| `senderId` | `ObjectId` | Yes | Ref `User` |
+| `enquiryId` | `ObjectId` | Yes | Ref `Enquiry`, indexed (conversation thread) |
+| `senderId` | `ObjectId` | Yes | Ref `User` (server-derived only) |
+| `recipientId` | `ObjectId` | Yes | Ref `User` (server-derived counterpart) |
 | `body` | `String` | Yes | Trimmed, 1–2000 chars |
-| `readAt` | `Date` | No | Set when recipient views the thread |
-| `createdAt` | `Date` | Auto | Timestamp |
+| `clientMessageId` | `String` | No | Optional client idempotency key (max 80 chars) to prevent duplicates |
+| `readAt` | `Date` | No | `null` until recipient opens/marks thread read |
+| `createdAt` / `updatedAt` | `Date` | Auto | Timestamps |
 
-Indexes: `{ conversationId: 1, createdAt: 1 }`.
+Indexes: `{ enquiryId: 1, createdAt: 1 }`, `{ recipientId: 1, readAt: 1, enquiryId: 1 }`, `{ enquiryId: 1, senderId: 1, clientMessageId: 1 }` (unique partial where `clientMessageId` is non-empty string).
 
 ### 2.7 `reports` (`Report`)
 
@@ -139,7 +130,7 @@ Indexes: `{ conversationId: 1, createdAt: 1 }`.
 | `resolvedBy` | `ObjectId` | No | Ref `User` (`admin`) |
 | `createdAt` / `updatedAt` | `Date` | Auto | Timestamps |
 
-Indexes: `{ status: 1, createdAt: -1 }`, `{ targetType: 1, targetId: 1 }`, `{ reporterId: 1 }`.
+Indexes: `{ status: 1, createdAt: -1 }`, `{ targetType: 1, targetId: 1 }`, `{ reporterId: 1 }`, `{ reporterId: 1, targetType: 1, targetId: 1 }` (unique partial where `status: "open"`).
 
 ## 3. Relationships Diagram
 

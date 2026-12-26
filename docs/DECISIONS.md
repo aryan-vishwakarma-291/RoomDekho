@@ -39,3 +39,11 @@ Dated record of key technical and functional decisions and the reasoning behind 
 ## 2026-12-19 — D-009: Normalize Repository Root & Archive Reference Files
 - **Decision:** Keep `c:\Users\Lenovo\Desktop\RoomDekho` as the permanent Git repository root. Move all 16 documentation files from the nested `RoomDekho/RoomDekho/` folder into the root, archive `final room dekho.docx` and `final room dekho.pdf` into `docs/reference/`, and remove the empty nested folder after SHA-256 verification.
 - **Reason:** Matches the existing `.git` root, eliminates double nesting (`RoomDekho/RoomDekho`), keeps original reference documents intact, and simplifies Vercel (`client`) and Render (`server`) root path configuration.
+
+## 2026-12-25 — D-010: Enquiry Status Enum (`responded`) & Partial Unique Active Index
+- **Decision:** Standardize `Enquiry.status` enum to `['pending', 'responded', 'closed']` (replacing earlier draft label `replied`) and enforce duplicate-active-enquiry prevention using a MongoDB partial unique index on `{ listingId: 1, renterId: 1 }` where `status` is in `['pending', 'responded']`.
+- **Reason:** Aligns with explicit Phase 5 Task 1 specification, guarantees race-safe duplicate prevention while allowing a renter to submit a new enquiry after a prior one is closed, and preserves the manual availability invariant (`Listing.availabilityStatus` is never altered by enquiries).
+
+## 2026-12-25 — D-011: Enquiry-as-Thread Messaging (No Duplicate `Conversation` Collection)
+- **Decision:** Link `Message` documents directly to `enquiryId` (with server-derived `senderId`, `recipientId`, and optional `clientMessageId` for idempotency) instead of introducing a separate `Conversation` collection.
+- **Reason:** Eliminates duplicate conversation records and keeps message authorization, history, unread counts, and closed-enquiry read-only enforcement strictly coupled to the existing `Enquiry` lifecycle.

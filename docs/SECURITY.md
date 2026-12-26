@@ -1,7 +1,7 @@
 # RoomDekho — Security Guidelines
 
-**Status:** Partial Implementation (`verifyFirebaseToken` Middleware Implemented; RBAC, Upload, Rate Limits & Hardening Planned)  
-**Last Updated:** 2026-12-22
+**Status:** Core Security Controls Implemented (`verifyFirebaseToken`, RBAC, Admin Guards, Live Suspension Socket Disconnect, Ownership Checks, Cloudinary Validation, Helmet, Rate Limiting & Production `trust proxy`)  
+**Last Updated:** 2026-12-25
 
 ---
 
@@ -60,11 +60,11 @@
 - Browser geolocation (`HTML5 Geolocation API`) is strictly opt-in with explicit permission prompts.
 
 ## 9. Security Verification Checklist (To Be Verified in Phases 2–7)
-- [ ] Unauthenticated calls to protected endpoints return `401`
-- [ ] Renter/owner calls to `/api/admin/*` return `403`
-- [ ] Owner A cannot update/delete Owner B's listing (`403`)
-- [ ] User cannot self-assign `admin` via `/api/users/sync` or `/api/users/me`
-- [ ] Invalid file MIME types and oversized images are rejected
-- [ ] Rate limiting returns `429` under burst testing
-- [ ] Helmet headers and strict CORS allowlist confirmed in production
+- [x] Unauthenticated calls to protected endpoints return `401` *(Probed across users, listings, images, favorites, enquiries, messages, reports, and admin routes)*
+- [x] Renter/owner/suspended calls to `/api/admin/*` return `403` *(Unit-tested in `adminApi.test.js`)*
+- [x] Owner A cannot update/delete Owner B's listing (`403`) *(Unit-tested in `listingApi.test.js`)*
+- [x] User cannot self-assign `admin` via `/api/users/sync` or `/api/users/me` *(Unit-tested in `userApi.test.js`; promotion restricted to local `promoteAdmin.js` CLI)*
+- [x] Invalid file MIME types, spoofed magic bytes, oversized images (`>5 MB`), and `>8` images rejected *(Unit-tested in `listingImages.test.js`)*
+- [x] Rate limiting returns `429` under burst testing *(Unit-tested in `securityHardening.test.js` on real `app.js`)*
+- [x] Helmet security headers (`cross-origin` CORP) and strict CORS allowlist verified locally *(Production headers to be re-verified after Render deploy)*
 - [ ] Zero secrets present in repository or Git history

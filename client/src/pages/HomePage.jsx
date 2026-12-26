@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
   CheckCircle2,
@@ -15,6 +15,7 @@ import { ListingCard } from '../components/listings/ListingCard'
 import { SearchBar } from '../components/listings/SearchBar'
 import { Badge } from '../components/common/Badge'
 import { Button } from '../components/common/Button'
+import { useAuth } from '../context/AuthContext'
 import { usePreviewUI } from '../context/PreviewUIContext'
 import {
   HERO_IMAGE,
@@ -66,6 +67,8 @@ const TRUST_POINTS = [
 ]
 
 export function HomePage() {
+  const navigate = useNavigate()
+  const { isAuthenticated, userProfile } = useAuth()
   const { openNotice } = usePreviewUI()
 
   const featuredListings = SAMPLE_LISTINGS.filter((item) => item.isFeatured)
@@ -75,12 +78,16 @@ export function HomePage() {
   }, {})
 
   const handleOwnerCta = () => {
-    openNotice({
-      phase: 'Phase 3 Feature',
-      title: 'Owner dashboard arrives in Phase 3',
-      message:
-        'Listing creation, multi-photo Cloudinary uploads, optional geolocation capture, and manual availability toggles are scheduled for Phase 3.',
-    })
+    if (isAuthenticated && userProfile && userProfile.role !== 'owner') {
+      openNotice({
+        phase: 'Owner Account Required',
+        title: 'Property Owner account required',
+        message:
+          'Only Property Owner accounts can publish and manage listings on RoomDekho.',
+      })
+      return
+    }
+    navigate('/owner/dashboard')
   }
 
   return (

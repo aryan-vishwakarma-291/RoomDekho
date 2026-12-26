@@ -1,8 +1,8 @@
 # RoomDekho — API Documentation
 
 **Base URL (Planned):** `/api` (Local dev default: `http://localhost:5000/api`)  
-**Status:** Partial Implementation (`/api/health` & `/api/users/*` Implemented; Domain Routes Planned)  
-**Last Updated:** 2026-12-23
+**Status:** All MVP Backend APIs Implemented & Unit-Tested (Frontend Integrated Incl. `/admin` Dashboard UI)  
+**Last Updated:** 2026-12-25
 
 ---
 
@@ -67,50 +67,56 @@ Error:
 
 | Method | Endpoint | Auth / Role | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/listings` | Public | Browse active listings. Query params: `q`, `city`, `locality`, `category`, `minRent`, `maxRent`, `facilities` (comma-separated), `availability` (`available`/`occupied`), `sort` (`newest`, `price_asc`, `price_desc`), `page`, `limit`. |
-| `GET` | `/api/listings/:id` | Public | View single active listing detail (owner phone returned only when authenticated). |
-| `GET` | `/api/listings/mine` | `owner` | List all listings owned by the authenticated owner (includes `paused` / `occupied` / `hidden` statuses). |
-| `POST` | `/api/listings` | `owner` | Create listing (`multipart/form-data` with images uploaded to Cloudinary). |
-| `PATCH` | `/api/listings/:id` | `owner` (own) | Update listing fields and/or add/remove photos (strict ownership check). |
-| `PATCH` | `/api/listings/:id/availability` | `owner` (own) | Manually update `availabilityStatus` (`available`, `occupied`, `paused`). |
-| `DELETE` | `/api/listings/:id` | `owner` (own) / `admin` | Delete listing and clean up Cloudinary images. |
+| `GET` | `/api/listings` | Public | **[Implemented & Unit-Tested]** Browse `moderationStatus: "active"` listings. Query params: `q`, `city`, `locality`, `category`, `minRent`, `maxRent`, `facilities` (comma-separated), `availability`, `sort` (`newest`, `price_asc`, `price_desc`), `page`, `limit` (`max 50`). |
+| `GET` | `/api/listings/:id` | Public | **[Implemented & Unit-Tested]** View single active listing detail (`400` invalid ID, `404` missing/hidden/removed). Private owner email/phone omitted. |
+| `GET` | `/api/listings/mine` | `owner` | **[Implemented & Unit-Tested]** List all listings owned by authenticated owner (includes `paused` / `occupied` / `hidden` statuses). |
+| `POST` | `/api/listings` | `owner` | **[Implemented & Unit-Tested — JSON]** Create listing (`images: []`; upload photos via `POST /api/listings/:id/images`). Rejects `ownerId`/`moderationStatus`/`images` tampering. |
+| `POST` | `/api/listings/:id/images` | `owner` (own) | **[Implemented & Unit-Tested]** Upload `1–8` images (`multipart/form-data`, field `images`; JPEG/PNG/WebP + magic-byte check, max `5 MB` each, max `8` total per listing). Uploads to Cloudinary & rolls back on DB failure. |
+| `DELETE` | `/api/listings/:id/images` | `owner` (own) | **[Implemented & Unit-Tested]** Remove single image by `{ publicId }` (rejects URLs; verifies image belongs to listing before Cloudinary delete & MongoDB `$pull`). |
+| `PATCH` | `/api/listings/:id` | `owner` (own) | **[Implemented & Unit-Tested — JSON]** Update whitelisted listing fields including partial `location` updates (strict ownership `403`). |
+| `PATCH` | `/api/listings/:id/availability` | `owner` (own) | **[Implemented & Unit-Tested]** Manually update `availabilityStatus` (`available`, `occupied`, `paused`; strict ownership `403`). |
+| `DELETE` | `/api/listings/:id` | `owner` (own) | **[Implemented & Unit-Tested]** Delete own listing (strict ownership `403`) and automatically clean up all associated Cloudinary images. |
 
 ## 5. Favourites (`/api/favorites`)
 
 | Method | Endpoint | Auth / Role | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/favorites` | Authenticated | Get logged-in user's saved listings (paginated). |
-| `POST` | `/api/favorites/:listingId` | Authenticated | Save listing to favourites (idempotent or `409`). |
-| `DELETE` | `/api/favorites/:listingId` | Authenticated | Remove listing from favourites. |
+| `GET` | `/api/favorites/ids` | `renter` | **[Implemented & Unit-Tested]** Return authenticated renter's saved `listingIds[]` for hydrating heart toggles. |
+| `GET` | `/api/favorites` | `renter` | **[Implemented & Unit-Tested]** Get logged-in renter's saved listings (paginated; handles deleted/hidden listings safely as `isAvailable: false, listing: null`). |
+| `POST` | `/api/favorites/:listingId` | `renter` | **[Implemented & Unit-Tested]** Save active listing to favourites (`400` invalid ID, `404` missing/hidden/removed, `409` duplicate / race `11000`). |
+| `DELETE` | `/api/favorites/:listingId` | `renter` | **[Implemented & Unit-Tested]** Remove listing from renter's own favourites (works even when referenced listing has been deleted). |
 
 ## 6. Enquiries (`/api/enquiries`)
 
 | Method | Endpoint | Auth / Role | Description |
 | --- | --- | --- | --- |
-| `POST` | `/api/enquiries` | Authenticated | Send enquiry for a listing (`listingId`, `message`, optional `preferredMoveIn`). Does **not** alter `availabilityStatus`. Also ensures a `Conversation` exists. |
-| `GET` | `/api/enquiries/sent` | Authenticated | List enquiries sent by current renter. |
-| `GET` | `/api/enquiries/received` | `owner` | List enquiries received for owner's listings (filter by `status`). |
-| `PATCH` | `/api/enquiries/:id/status` | `owner` (own) | Update enquiry status (`replied`, `closed`) and optional `ownerResponse`. |
+| `POST` | `/api/enquiries` | `renter` | **[Implemented & Unit-Tested]** Send enquiry for an active listing (`listingId`, `message`, optional `preferredMoveIn`). Prevents duplicate active (`pending`/`responded`) enquiries (`409`). Never alters `availabilityStatus`. *(Conversation auto-creation arrives with Socket.IO in next Phase 5 task.)* |
+| `GET` | `/api/enquiries/sent` | `renter` | **[Implemented & Unit-Tested]** List enquiries sent by current renter (`status`, `page`, `limit`). Handles deleted/hidden listings safely. |
+| `GET` | `/api/enquiries/received` | `owner` | **[Implemented & Unit-Tested]** List enquiries received for owner's own listings (`status`, `page`, `limit`) plus `counts` (`total`, `pending`, `responded`, `closed`). |
+| `PATCH` | `/api/enquiries/:id/status` | `owner` (own) | **[Implemented & Unit-Tested]** Update enquiry status (`pending`, `responded`, `closed`) and optional `ownerResponse` (strict ownership `403`). Never alters `availabilityStatus`. |
 
-## 7. Messaging (`/api/conversations`)
+## 7. Messaging (`/api/messages` — Enquiry-Linked Threads)
+
+Each `Enquiry` serves as its own conversation thread (`enquiryId`). All routes require `authenticate` + `requireRole("renter", "owner")`.
 
 | Method | Endpoint | Auth / Role | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/conversations` | Authenticated | List user's conversations sorted by `lastMessageAt`. |
-| `POST` | `/api/conversations` | Authenticated | Find or create a conversation for a `listingId` between renter and listing owner. |
-| `GET` | `/api/conversations/:id/messages` | Participant only | Fetch paginated message history for a conversation. |
-| `POST` | `/api/conversations/:id/messages` | Participant only | Fallback REST message creation (also emits via Socket.IO). |
+| `GET` | `/api/messages/unread-count` | `renter` / `owner` | **[Implemented & Unit-Tested]** Total unread message count for current user. |
+| `GET` | `/api/messages/conversations` | `renter` / `owner` | **[Implemented & Unit-Tested]** List user's enquiry threads (`page`, `limit`, `status`) with `lastMessage`, per-thread `unreadCount`, `totalUnread`, and safe `counterpart`. |
+| `GET` | `/api/messages/conversations/:enquiryId/messages` | Participant only | **[Implemented & Unit-Tested]** Paginated chronological message history (`page`, `limit`, `hasMore`); closed enquiries remain readable (`403` for non-participants). |
+| `POST` | `/api/messages/conversations/:enquiryId/messages` | Participant only | **[Implemented & Unit-Tested]** Persist message (`body`, optional `clientMessageId` dedup) and broadcast via Socket.IO; blocks closed enquiries (`403 ENQUIRY_CLOSED`). |
+| `PATCH` | `/api/messages/conversations/:enquiryId/read` | Participant only | **[Implemented & Unit-Tested]** Mark incoming unread messages in the enquiry as read and emit `messages:read`. |
 
-### Planned Socket.IO Events
-- Handshake auth: `socket.handshake.auth.token` (Firebase ID Token verified by Firebase Admin SDK).
-- Client → Server: `conversation:join`, `conversation:leave`, `message:send`, `conversation:read`.
-- Server → Client: `message:new`, `enquiry:new`, `conversation:updated`, `error:event`.
+### Implemented Socket.IO Events
+- Handshake auth: `socket.handshake.auth.token` (Firebase ID token verified by Firebase Admin SDK + MongoDB active `renter`/`owner` lookup).
+- Client → Server (with ack `{ ok, data | error }`): `conversation:join`, `conversation:leave`, `message:send`, `conversation:read`.
+- Server → Client: `message:new`, `conversation:updated`, `messages:read`.
 
 ## 8. Reports (`/api/reports`)
 
 | Method | Endpoint | Auth / Role | Description |
 | --- | --- | --- | --- |
-| `POST` | `/api/reports` | Authenticated | Report a listing or user (`targetType`, `targetId`, `reason`, `details`). |
+| `POST` | `/api/reports` | Authenticated | **[Implemented & Unit-Tested]** Report an active listing or existing user (`targetType`, `targetId`, `reason`, optional `details`; required `>=10` chars when `reason === "other"`). Rate-limited (`10/15m`), blocks self-reporting (`400`) and duplicate open reports (`409`). |
 
 ## 9. Admin (`/api/admin`)
 
@@ -118,11 +124,11 @@ All `/api/admin/*` routes strictly require `authenticate` + `requireRole("admin"
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/api/admin/stats` | Summary metrics (users, owners, active/hidden listings, open reports). |
-| `GET` | `/api/admin/users` | Paginated user/owner directory with search and `role`/`status` filters. |
-| `PATCH` | `/api/admin/users/:id/status` | Suspend or reactivate a user account (`active` / `suspended`). |
-| `GET` | `/api/admin/listings` | List all listings (including hidden/removed) for moderation. |
-| `PATCH` | `/api/admin/listings/:id/moderation` | Set `moderationStatus` (`active`, `hidden`, `removed`) + `moderationNote`. |
-| `DELETE` | `/api/admin/listings/:id` | Permanently delete a fake/inappropriate listing and its images. |
-| `GET` | `/api/admin/reports` | List reports filtered by `status` and `targetType`. |
-| `PATCH` | `/api/admin/reports/:id` | Update report `status` (`reviewed`, `resolved`, `dismissed`) + `adminNote`. |
+| `GET` | `/api/admin/stats` | **[Implemented & Unit-Tested]** Summary metrics (`users`, `listings`, `enquiries`, `reports` breakdowns). |
+| `GET` | `/api/admin/users` | **[Implemented & Unit-Tested]** Paginated user directory (`q`, `role`, `status`). Never exposes `firebaseUid`. |
+| `PATCH` | `/api/admin/users/:id/status` | **[Implemented & Unit-Tested]** Suspend or reactivate a user (`active` / `suspended`). Blocks self-suspension (`400`) and suspending other admins (`403`). Disconnects live Socket.IO sessions immediately on suspension. |
+| `GET` | `/api/admin/listings` | **[Implemented & Unit-Tested]** List all listings (including `hidden`/`removed`) with `q`, `moderationStatus`, `availabilityStatus`, `category`, `city`. |
+| `PATCH` | `/api/admin/listings/:id/moderation` | **[Implemented & Unit-Tested]** Set `moderationStatus` (`active`, `hidden`, `removed`) + optional `moderationNote` (max `500`). |
+| `DELETE` | `/api/admin/listings/:id` | **[Implemented & Unit-Tested]** Permanently delete listing and clean up associated Cloudinary images. |
+| `GET` | `/api/admin/reports` | **[Implemented & Unit-Tested]** List reports (`status`, `targetType`, paginated) with safe hydrated target summaries (no `firebaseUid`/email/phone). |
+| `PATCH` | `/api/admin/reports/:id` | **[Implemented & Unit-Tested]** Update report `status` (`reviewed`, `resolved`, `dismissed`) + optional `adminNote`, setting `resolvedBy`. |

@@ -15,8 +15,8 @@ export function NotFoundPage() {
         We couldn&apos;t find that page
       </h1>
       <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-600 sm:text-base">
-        The link you opened may have moved or isn&apos;t part of the Phase 1
-        preview yet. Head back home or browse available sample listings.
+        The link you opened may have moved or no longer exists. Head back home
+        or browse available rental listings.
       </p>
 
       <div className="mt-8 flex flex-wrap items-center justify-center gap-3">

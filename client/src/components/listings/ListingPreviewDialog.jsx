@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Info,
   MapPin,
   MessageSquare,
@@ -15,6 +17,7 @@ import {
   CATEGORY_META,
   formatINR,
 } from '../../utils/format'
+import { getListingImageUrls } from '../../utils/listingValidation'
 import { Badge } from '../common/Badge'
 import { Button } from '../common/Button'
 
@@ -22,6 +25,12 @@ export function ListingPreviewDialog({ listing, onClose }) {
   const { openNotice } = usePreviewUI()
   const dialogRef = useRef(null)
   const headingId = useId()
+  const [activeIndex, setActiveIndex] = useState(0)
+  const imageUrls = useMemo(
+    () => (listing ? getListingImageUrls(listing) : []),
+    [listing],
+  )
+  const safeIndex = activeIndex < imageUrls.length ? activeIndex : 0
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -39,13 +48,18 @@ export function ListingPreviewDialog({ listing, onClose }) {
     ? AVAILABILITY_META[listing.availabilityStatus] || AVAILABILITY_META.available
     : null
 
-  const triggerPhaseNotice = (feature) => {
+  const handleClose = () => {
+    setActiveIndex(0)
     onClose()
+  }
+
+  const triggerPhaseNotice = (feature) => {
+    handleClose()
     openNotice({
-      phase: 'Phase 5 Feature',
-      title: `${feature} arrives in Phase 5`,
+      phase: 'Sample Preview',
+      title: `${feature} requires a live listing`,
       message:
-        'This Phase 1 build previews sample listing cards only. Full listing detail pages arrive in Phase 4, and enquiries, authenticated owner phone links, and Socket.IO messaging arrive in Phase 5. Enquiries never change availability automatically.',
+        'This homepage card is a sample preview. Open Browse Rooms to view live listings, submit enquiries, save favourites, and message property owners in real time. Enquiries never change availability automatically.',
     })
   }
 
@@ -53,10 +67,10 @@ export function ListingPreviewDialog({ listing, onClose }) {
     <dialog
       ref={dialogRef}
       aria-labelledby={headingId}
-      onClose={onClose}
+      onClose={handleClose}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
-          onClose()
+          handleClose()
         }
       }}
       className="m-auto max-h-[92dvh] w-[min(94dvw,44rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl"
@@ -65,19 +79,46 @@ export function ListingPreviewDialog({ listing, onClose }) {
         <div>
           <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-100">
             <img
-              src={listing.image}
-              alt={listing.imageAlt}
+              src={imageUrls[safeIndex]}
+              alt={listing.imageAlt || `${listing.title} photo ${safeIndex + 1}`}
               className="h-full w-full object-cover"
             />
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               aria-label="Close listing preview"
               autoFocus
               className="absolute top-3 right-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-slate-800 shadow-md hover:bg-white"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
+            {imageUrls.length > 1 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveIndex((prev) => (prev - 1 + imageUrls.length) % imageUrls.length)
+                  }
+                  aria-label="Previous photo"
+                  className="absolute top-1/2 left-3 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-md hover:bg-white"
+                >
+                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveIndex((prev) => (prev + 1) % imageUrls.length)
+                  }
+                  aria-label="Next photo"
+                  className="absolute top-1/2 right-3 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-900 shadow-md hover:bg-white"
+                >
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <span className="absolute right-3 bottom-3 rounded-full bg-slate-900/75 px-2.5 py-1 text-xs font-medium tabular-nums text-white">
+                  {safeIndex + 1} / {imageUrls.length}
+                </span>
+              </>
+            ) : null}
             <div className="absolute bottom-3 left-3 flex flex-wrap gap-2">
               <Badge tone="neutral">{category.label}</Badge>
               <Badge tone={availability.tone} showStatusIcon>
@@ -85,6 +126,31 @@ export function ListingPreviewDialog({ listing, onClose }) {
               </Badge>
             </div>
           </div>
+
+          {imageUrls.length > 1 ? (
+            <div className="flex gap-2 overflow-x-auto border-b border-slate-100 bg-slate-50 px-5 py-3">
+              {imageUrls.map((url, idx) => (
+                <button
+                  key={`${url}-${idx}`}
+                  type="button"
+                  onClick={() => setActiveIndex(idx)}
+                  aria-label={`View photo ${idx + 1}`}
+                  aria-current={idx === safeIndex ? 'true' : undefined}
+                  className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition-colors ${
+                    idx === safeIndex
+                      ? 'border-brand-600 ring-1 ring-brand-600'
+                      : 'border-transparent opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  <img
+                    src={url}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           <div className="p-5 sm:p-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -165,17 +231,17 @@ export function ListingPreviewDialog({ listing, onClose }) {
               </span>
             </div>
 
-            {/* Honest Phase 1 banner */}
+            {/* Sample preview banner */}
             <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
               <Info
                 className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
                 aria-hidden="true"
               />
               <p>
-                <strong>Sample placeholder preview:</strong> Full listing detail
-                pages arrive in Phase 4. Enquiries, phone contact, and live chat
-                arrive in Phase 5. RoomDekho has no online payment or automatic
-                booking confirmation.
+                <strong>Sample preview card:</strong> Browse live listings on{' '}
+                <strong>Browse Rooms</strong> to open full property details,
+                send enquiries, and chat directly with owners. RoomDekho has no
+                online payment or automatic booking confirmation.
               </p>
             </div>
 

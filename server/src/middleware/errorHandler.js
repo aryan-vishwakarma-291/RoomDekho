@@ -11,16 +11,28 @@ export function notFoundHandler(req, res) {
 }
 
 export function errorHandler(err, _req, res, _next) {
-  let statusCode = err.statusCode || 500
+  let statusCode = err.statusCode || err.status || 500
   let code = err.code
   let message = err.message
 
-  if (err.name === 'ValidationError') {
+  if (err.type === 'entity.parse.failed') {
+    statusCode = 400
+    code = 'INVALID_JSON'
+    message = 'Malformed JSON payload.'
+  } else if (err.type === 'entity.too.large') {
+    statusCode = 413
+    code = 'PAYLOAD_TOO_LARGE'
+    message = 'Request payload is too large.'
+  } else if (err.name === 'ValidationError') {
     statusCode = 400
     code = 'VALIDATION_ERROR'
     message = Object.values(err.errors || {})
       .map((item) => item.message)
       .join(' ') || 'Validation failed.'
+  } else if (err.name === 'CastError') {
+    statusCode = 400
+    code = 'INVALID_ID'
+    message = 'Invalid resource identifier.'
   } else if (err.code === 11000) {
     statusCode = 409
     code = 'CONFLICT'

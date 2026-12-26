@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Home, LogOut, Menu, PlusCircle, User, X } from 'lucide-react'
+import { Heart, Home, LogOut, Menu, MessageCircle, MessageSquareText, PlusCircle, Shield, User, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import { useFavorites } from '../../context/FavoritesContext'
+import { useMessages } from '../../context/MessagesContext'
 import { usePreviewUI } from '../../context/PreviewUIContext'
 import { getRoleLabel } from '../../utils/authValidation'
 import { Badge } from '../common/Badge'
@@ -48,6 +50,8 @@ export function Navbar() {
   const navigate = useNavigate()
   const { openNotice } = usePreviewUI()
   const { isAuthenticated, userProfile, firebaseUser, loading, logout } = useAuth()
+  const { favoritesCount } = useFavorites()
+  const { unreadCount } = useMessages()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerRef = useRef(null)
   const drawerId = useId()
@@ -65,14 +69,23 @@ export function Navbar() {
 
   const closeDrawer = () => setDrawerOpen(false)
 
-  const handleListPropertyNotice = () => {
+  const isOwner = userProfile?.role === 'owner'
+  const isAdmin = isAuthenticated && userProfile?.role === 'admin'
+  const isRenter = isAuthenticated && userProfile?.role === 'renter'
+  const canMessage = isAuthenticated && (isOwner || userProfile?.role === 'renter')
+
+  const handleListProperty = () => {
     closeDrawer()
-    openNotice({
-      phase: 'Phase 3 Feature',
-      title: 'Owner listing management is coming next',
-      message:
-        'Creating, editing, and uploading photos for properties (plus manual availability toggles) will be built in Phase 3 with Express, MongoDB, and Cloudinary. Right now, listings remain sample preview data.',
-    })
+    if (isAuthenticated && userProfile && userProfile.role !== 'owner') {
+      openNotice({
+        phase: 'Owner Account Required',
+        title: 'Switch to a Property Owner account',
+        message:
+          'Only Property Owner accounts can create and manage room listings. Guests or renters can browse, search, and filter listings freely.',
+      })
+      return
+    }
+    navigate('/owner/dashboard')
   }
 
   const handleLogout = async () => {
@@ -123,12 +136,88 @@ export function Navbar() {
         <div className="hidden items-center gap-2 lg:flex shrink-0">
           <button
             type="button"
-            onClick={handleListPropertyNotice}
+            onClick={handleListProperty}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50 transition-colors whitespace-nowrap"
           >
             <PlusCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>List property</span>
+            <span>{isOwner ? 'My listings' : 'List property'}</span>
           </button>
+
+          {isAdmin ? (
+            <Link
+              to="/admin"
+              aria-current={location.pathname.startsWith('/admin') ? 'page' : undefined}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors whitespace-nowrap ${
+                location.pathname.startsWith('/admin')
+                  ? 'bg-brand-50 text-brand-800'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Shield className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
+              <span>Admin</span>
+            </Link>
+          ) : null}
+
+          {canMessage ? (
+            <Link
+              to="/messages"
+              aria-current={location.pathname.startsWith('/messages') ? 'page' : undefined}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                location.pathname.startsWith('/messages')
+                  ? 'bg-brand-50 text-brand-800'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Messages</span>
+              {unreadCount > 0 ? (
+                <span className="rounded-full bg-brand-600 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white">
+                  {unreadCount}
+                </span>
+              ) : null}
+            </Link>
+          ) : null}
+
+          {isRenter ? (
+            <>
+              <Link
+                to="/enquiries"
+                aria-current={location.pathname === '/enquiries' ? 'page' : undefined}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                  location.pathname === '/enquiries'
+                    ? 'bg-brand-50 text-brand-800'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <MessageSquareText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Enquiries</span>
+              </Link>
+              <Link
+                to="/favorites"
+                aria-current={location.pathname === '/favorites' ? 'page' : undefined}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                  location.pathname === '/favorites'
+                    ? 'bg-rose-50 text-rose-700'
+                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Heart
+                  className={`h-4 w-4 shrink-0 ${
+                    location.pathname === '/favorites' || favoritesCount > 0
+                      ? 'fill-rose-500 text-rose-500'
+                      : ''
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>Saved</span>
+                {favoritesCount > 0 ? (
+                  <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-rose-700">
+                    {favoritesCount}
+                  </span>
+                ) : null}
+              </Link>
+            </>
+          ) : null}
 
           {loading ? (
             <div className="h-9 w-28 rounded-xl bg-slate-100 animate-pulse" aria-hidden="true" />
@@ -251,13 +340,70 @@ export function Navbar() {
             <div className="my-6 border-t border-slate-200" />
 
             <div className="space-y-3">
+              {isAdmin ? (
+                <Link
+                  to="/admin"
+                  onClick={closeDrawer}
+                  className="flex min-h-12 items-center gap-2 rounded-xl border border-brand-200 bg-brand-50/70 px-4 text-sm font-semibold text-brand-800"
+                >
+                  <Shield className="h-4 w-4 text-brand-700" aria-hidden="true" />
+                  <span>Admin Dashboard</span>
+                </Link>
+              ) : null}
+
+              {canMessage ? (
+                <Link
+                  to="/messages"
+                  onClick={closeDrawer}
+                  className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/70 px-4 text-sm font-semibold text-brand-800"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <MessageCircle className="h-4 w-4 text-brand-700" aria-hidden="true" />
+                    <span>Messages</span>
+                  </span>
+                  {unreadCount > 0 ? (
+                    <span className="rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold tabular-nums text-white">
+                      {unreadCount}
+                    </span>
+                  ) : null}
+                </Link>
+              ) : null}
+
+              {isRenter ? (
+                <>
+                  <Link
+                    to="/enquiries"
+                    onClick={closeDrawer}
+                    className="flex min-h-12 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-semibold text-slate-800"
+                  >
+                    <MessageSquareText className="h-4 w-4 text-brand-700" aria-hidden="true" />
+                    <span>My Enquiries</span>
+                  </Link>
+                  <Link
+                    to="/favorites"
+                    onClick={closeDrawer}
+                    className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-4 text-sm font-semibold text-rose-800"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Heart className="h-4 w-4 fill-rose-500 text-rose-500" aria-hidden="true" />
+                      <span>Saved Listings</span>
+                    </span>
+                    {favoritesCount > 0 ? (
+                      <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold tabular-nums text-rose-700">
+                        {favoritesCount}
+                      </span>
+                    ) : null}
+                  </Link>
+                </>
+              ) : null}
+
               <Button
                 variant="secondary"
                 className="w-full"
-                onClick={handleListPropertyNotice}
+                onClick={handleListProperty}
               >
                 <PlusCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                List your property
+                {isOwner ? 'Owner Dashboard' : 'List your property'}
               </Button>
 
               {isAuthenticated ? (
@@ -308,7 +454,7 @@ export function Navbar() {
           </nav>
 
           <div className="border-t border-slate-200 bg-slate-50 px-5 py-4 text-xs leading-relaxed text-slate-600">
-            Phase 1 preview uses sample placeholder listings. No payments or automatic bookings.
+            Enquiry-based rental marketplace — no online payments or automatic bookings.
           </div>
         </div>
       </dialog>

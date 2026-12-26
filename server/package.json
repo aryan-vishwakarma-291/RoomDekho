@@ -8,17 +8,27 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "check": "node --check src/server.js && node --check src/app.js && node --check src/config/env.js && node --check src/config/cors.js && node --check src/config/db.js && node --check src/config/firebaseAdmin.js && node --check src/models/User.js && node --check src/utils/userValidation.js && node --check src/controllers/healthController.js && node --check src/controllers/userController.js && node --check src/routes/healthRoutes.js && node --check src/routes/userRoutes.js && node --check src/middleware/errorHandler.js && node --check src/middleware/auth.js && node --check src/middleware/authorization.js && node --check tests/authMiddleware.test.js && node --check tests/userApi.test.js",
-    "test": "node --test"
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/config/env.js && node --check src/config/cors.js && node --check src/config/db.js && node --check src/config/firebaseAdmin.js && node --check src/config/cloudinary.js && node --check src/services/cloudinaryService.js && node --check src/services/messageService.js && node --check src/socket/socketServer.js && node --check src/models/User.js && node --check src/models/Listing.js && node --check src/models/Favorite.js && node --check src/models/Enquiry.js && node --check src/models/Message.js && node --check src/models/Report.js && node --check src/utils/userValidation.js && node --check src/utils/listingValidation.js && node --check src/utils/enquiryValidation.js && node --check src/utils/messageValidation.js && node --check src/utils/reportValidation.js && node --check src/utils/adminValidation.js && node --check src/controllers/healthController.js && node --check src/controllers/userController.js && node --check src/controllers/listingController.js && node --check src/controllers/favoriteController.js && node --check src/controllers/enquiryController.js && node --check src/controllers/messageController.js && node --check src/controllers/reportController.js && node --check src/controllers/adminController.js && node --check src/routes/healthRoutes.js && node --check src/routes/userRoutes.js && node --check src/routes/listingRoutes.js && node --check src/routes/favoriteRoutes.js && node --check src/routes/enquiryRoutes.js && node --check src/routes/messageRoutes.js && node --check src/routes/reportRoutes.js && node --check src/routes/adminRoutes.js && node --check src/middleware/errorHandler.js && node --check src/middleware/auth.js && node --check src/middleware/authorization.js && node --check src/middleware/rateLimit.js && node --check src/middleware/upload.js && node --check src/scripts/seedDemoListings.js && node --check src/scripts/promoteAdmin.js && node --check tests/authMiddleware.test.js && node --check tests/userApi.test.js && node --check tests/listingApi.test.js && node --check tests/listingImages.test.js && node --check tests/favoriteApi.test.js && node --check tests/enquiryApi.test.js && node --check tests/messaging.test.js && node --check tests/securityHardening.test.js && node --check tests/reportApi.test.js && node --check tests/adminApi.test.js",
+    "test": "node --test",
+    "admin:promote": "node src/scripts/promoteAdmin.js",
+    "seed:demo": "node src/scripts/seedDemoListings.js",
+    "seed:demo:status": "node src/scripts/seedDemoListings.js --status",
+    "seed:demo:dry-run": "node src/scripts/seedDemoListings.js --dry-run",
+    "seed:demo:clean": "node src/scripts/seedDemoListings.js --clean"
   },
   "engines": {
     "node": ">=20.0.0"
   },
   "dependencies": {
+    "cloudinary": "^2.12.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
     "firebase-admin": "^14.7.0",
-    "mongoose": "^9.13.6"
+    "helmet": "^9.0.0",
+    "mongoose": "^9.13.6",
+    "multer": "^2.5.0",
+    "socket.io": "^4.8.4"
   }
 }

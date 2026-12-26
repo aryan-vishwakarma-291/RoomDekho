@@ -106,15 +106,16 @@ export function Footer() {
               rent or deposit off-platform.
             </p>
             <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
-              <strong>Preview Notice:</strong> Listings currently use sample
-              placeholder data. Live listing management arrives in Phases 3–4.
+              <strong>Safety Tip:</strong> Verify listing details, inspect the
+              property in person, and avoid sending advance payments before
+              meeting the owner.
             </p>
           </div>
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-slate-200 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center">
           <p>© {CURRENT_YEAR} RoomDekho. Built as an enquiry-based rental marketplace MVP.</p>
-          <p>Phase 2 · React + Vite + Tailwind CSS + Firebase Auth</p>
+          <p>React + Vite + Tailwind CSS · Express + MongoDB + Socket.IO</p>
         </div>
       </div>
     </footer>
