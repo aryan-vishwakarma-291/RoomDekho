@@ -8,23 +8,26 @@ import {
   ChevronRight,
   ExternalLink,
   Loader2,
+  Lock,
   MessageCircle,
   MessageSquareText,
   RefreshCw,
   User,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { useMessages } from '../../context/MessagesContext'
 import {
   fetchReceivedEnquiries,
   updateEnquiryStatus,
 } from '../../services/api'
 import {
   ENQUIRY_STATUS_META,
-  ENQUIRY_STATUS_OPTIONS,
+  getAllowedOwnerStatusOptions,
   validateOwnerEnquiryUpdate,
 } from '../../utils/enquiryValidation'
 import { Badge } from '../common/Badge'
 import { Button } from '../common/Button'
+import { ConfirmDialog } from '../common/ConfirmDialog'
 import { EmptyState } from '../common/EmptyState'
 
 const PAGE_LIMIT = 8
@@ -40,22 +43,45 @@ function formatDate(value) {
   })
 }
 
-function OwnerEnquiryCard({ enquiry, onUpdated }) {
+function OwnerEnquiryCard({ enquiry, onUpdated, onConflict }) {
   const { getIdToken } = useAuth()
   const [status, setStatus] = useState(enquiry.status)
   const [ownerResponse, setOwnerResponse] = useState(enquiry.ownerResponse || '')
+  const [syncedSnapshot, setSyncedSnapshot] = useState({
+    status: enquiry.status,
+    ownerResponse: enquiry.ownerResponse || '',
+  })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [savedNotice, setSavedNotice] = useState(false)
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false)
 
+  // Keep local draft synchronized if server/socket updates status or response externally.
+  const incomingResponse = enquiry.ownerResponse || ''
+  if (
+    enquiry.status !== syncedSnapshot.status ||
+    incomingResponse !== syncedSnapshot.ownerResponse
+  ) {
+    setSyncedSnapshot({
+      status: enquiry.status,
+      ownerResponse: incomingResponse,
+    })
+    setStatus(enquiry.status)
+    setOwnerResponse(incomingResponse)
+    setError('')
+    setConfirmCloseOpen(false)
+  }
+
+  const isClosed = enquiry.status === 'closed'
+  const allowedOptions = getAllowedOwnerStatusOptions(enquiry.status)
   const statusMeta =
     ENQUIRY_STATUS_META[enquiry.status] || ENQUIRY_STATUS_META.pending
   const hasChanges =
-    status !== enquiry.status ||
-    ownerResponse.trim() !== (enquiry.ownerResponse || '').trim()
+    !isClosed &&
+    (status !== enquiry.status ||
+      ownerResponse.trim() !== incomingResponse.trim())
 
-  const handleSave = async (event) => {
-    event.preventDefault()
+  const performSave = async () => {
     setError('')
     setSavedNotice(false)
 
@@ -75,15 +101,45 @@ function OwnerEnquiryCard({ enquiry, onUpdated }) {
         throw new Error('Please log in again to update enquiries.')
       }
       const updated = await updateEnquiryStatus(token, enquiry.id, payload)
+      setSyncedSnapshot({
+        status: updated.status,
+        ownerResponse: updated.ownerResponse || '',
+      })
       setStatus(updated.status)
       setOwnerResponse(updated.ownerResponse || '')
+      setConfirmCloseOpen(false)
       setSavedNotice(true)
       onUpdated(updated)
     } catch (err) {
+      setConfirmCloseOpen(false)
       setError(err?.message || 'Could not update enquiry status.')
+      if (err?.status === 409) {
+        onConflict?.()
+      }
     } finally {
       setSaving(false)
     }
+  }
+
+  const handleSave = async (event) => {
+    event.preventDefault()
+    if (isClosed) return
+
+    const { errors } = validateOwnerEnquiryUpdate({
+      status,
+      ownerResponse,
+    })
+    if (Object.keys(errors).length > 0) {
+      setError(errors.status || errors.ownerResponse)
+      return
+    }
+
+    if (status === 'closed' && enquiry.status !== 'closed') {
+      setConfirmCloseOpen(true)
+      return
+    }
+
+    await performSave()
   }
 
   return (
@@ -137,103 +193,145 @@ function OwnerEnquiryCard({ enquiry, onUpdated }) {
         ) : null}
       </div>
 
-      <form onSubmit={handleSave} className="mt-4 space-y-3 border-t border-slate-100 pt-4">
-        <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
-          <div>
-            <label
-              htmlFor={`enq-status-${enquiry.id}`}
-              className="text-xs font-semibold uppercase tracking-wide text-slate-600"
-            >
-              Enquiry status
-            </label>
-            <select
-              id={`enq-status-${enquiry.id}`}
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value)
-                setSavedNotice(false)
-              }}
-              className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-900 focus:border-brand-600 focus:bg-white"
-            >
-              {ENQUIRY_STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              htmlFor={`enq-resp-${enquiry.id}`}
-              className="text-xs font-semibold uppercase tracking-wide text-slate-600"
-            >
-              Response note{' '}
-              <span className="font-normal normal-case text-slate-500">
-                (optional)
+      {isClosed ? (
+        <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+          {incomingResponse ? (
+            <div className="rounded-xl border border-brand-200 bg-brand-50/70 p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-800">
+                Response note
+              </p>
+              <p className="mt-1 whitespace-pre-line text-sm text-slate-900">
+                {incomingResponse}
+              </p>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+              <Lock className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+              <span>
+                This enquiry is closed. It cannot be reopened or edited, and chat
+                remains read-only.
               </span>
-            </label>
-            <input
-              id={`enq-resp-${enquiry.id}`}
-              type="text"
-              maxLength={1000}
-              value={ownerResponse}
-              onChange={(event) => {
-                setOwnerResponse(event.target.value)
-                setSavedNotice(false)
-              }}
-              placeholder="e.g. Visit available tomorrow after 5 PM."
-              className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-h-5">
-            {error ? (
-              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                {error}
-              </p>
-            ) : savedNotice ? (
-              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                Saved. Listing availability was not changed.
-              </p>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+            </p>
             <Button
               variant="outline"
               size="sm"
               to={`/messages/${enquiry.id}`}
             >
               <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {enquiry.status === 'closed' ? 'View chat' : 'Message renter'}
-              </span>
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              disabled={saving || !hasChanges}
-            >
-              {saving ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : null}
-              <span>{saving ? 'Saving...' : 'Save update'}</span>
+              <span>View chat</span>
             </Button>
           </div>
         </div>
-      </form>
+      ) : (
+        <form onSubmit={handleSave} className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+          <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
+            <div>
+              <label
+                htmlFor={`enq-status-${enquiry.id}`}
+                className="text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
+                Enquiry status
+              </label>
+              <select
+                id={`enq-status-${enquiry.id}`}
+                value={status}
+                onChange={(event) => {
+                  setStatus(event.target.value)
+                  setSavedNotice(false)
+                }}
+                className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-900 focus:border-brand-600 focus:bg-white"
+              >
+                {allowedOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor={`enq-resp-${enquiry.id}`}
+                className="text-xs font-semibold uppercase tracking-wide text-slate-600"
+              >
+                Response note{' '}
+                <span className="font-normal normal-case text-slate-500">
+                  (optional)
+                </span>
+              </label>
+              <input
+                id={`enq-resp-${enquiry.id}`}
+                type="text"
+                maxLength={1000}
+                value={ownerResponse}
+                onChange={(event) => {
+                  setOwnerResponse(event.target.value)
+                  setSavedNotice(false)
+                }}
+                placeholder="e.g. Visit available tomorrow after 5 PM."
+                className="mt-1 min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-h-5">
+              {error ? (
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {error}
+                </p>
+              ) : savedNotice ? (
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  Saved. Listing availability was not changed.
+                </p>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                to={`/messages/${enquiry.id}`}
+              >
+                <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Message renter</span>
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={saving || !hasChanges}
+              >
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : null}
+                <span>{saving ? 'Saving...' : 'Save update'}</span>
+              </Button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      <ConfirmDialog
+        open={confirmCloseOpen}
+        title="Close this enquiry?"
+        message="Once closed, this enquiry cannot be reopened or edited, and its chat thread becomes read-only. Room availability will not change."
+        confirmLabel="Close enquiry"
+        tone="warning"
+        loading={saving}
+        onConfirm={performSave}
+        onCancel={() => setConfirmCloseOpen(false)}
+      />
     </li>
   )
 }
 
 export function OwnerEnquiriesSection() {
   const { getIdToken } = useAuth()
+  const { socket } = useMessages()
   const [items, setItems] = useState([])
   const [counts, setCounts] = useState({
     total: 0,
@@ -289,6 +387,40 @@ export function OwnerEnquiriesSection() {
       cancelled = true
     }
   }, [getIdToken, statusFilter, page, reloadTick])
+
+  useEffect(() => {
+    if (!socket) return undefined
+
+    const handleStatusUpdated = (payload) => {
+      if (!payload?.enquiryId || !payload?.status) return
+      const targetId = String(payload.enquiryId)
+      setItems((prev) => {
+        const next = prev.map((item) =>
+          String(item.id) === targetId
+            ? {
+                ...item,
+                status: payload.status,
+                ownerResponse:
+                  payload.ownerResponse !== undefined
+                    ? payload.ownerResponse
+                    : item.ownerResponse,
+                updatedAt: payload.updatedAt || item.updatedAt,
+              }
+            : item,
+        )
+        if (statusFilter && payload.status !== statusFilter) {
+          return next.filter((item) => String(item.id) !== targetId)
+        }
+        return next
+      })
+      setReloadTick((prev) => prev + 1)
+    }
+
+    socket.on('enquiry:statusUpdated', handleStatusUpdated)
+    return () => {
+      socket.off('enquiry:statusUpdated', handleStatusUpdated)
+    }
+  }, [socket, statusFilter])
 
   const handleFilterChange = (next) => {
     setLoading(true)
@@ -429,6 +561,7 @@ export function OwnerEnquiriesSection() {
                   key={enquiry.id}
                   enquiry={enquiry}
                   onUpdated={handleEnquiryUpdated}
+                  onConflict={() => setReloadTick((prev) => prev + 1)}
                 />
               ))}
             </ul>

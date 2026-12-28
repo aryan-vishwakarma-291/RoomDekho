@@ -16,6 +16,7 @@ import { Button } from '../components/common/Button'
 import { EmptyState } from '../components/common/EmptyState'
 import { SkeletonCard } from '../components/common/SkeletonCard'
 import { useAuth } from '../context/AuthContext'
+import { useMessages } from '../context/MessagesContext'
 import { fetchSentEnquiries } from '../services/api'
 import {
   ENQUIRY_STATUS_META,
@@ -38,6 +39,7 @@ function formatDate(value) {
 
 export function MyEnquiriesPage() {
   const { getIdToken } = useAuth()
+  const { socket } = useMessages()
   const [items, setItems] = useState([])
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(1)
@@ -87,6 +89,40 @@ export function MyEnquiriesPage() {
     }
   }, [getIdToken, statusFilter, page, reloadTick])
 
+  useEffect(() => {
+    if (!socket) return undefined
+
+    const handleStatusUpdated = (payload) => {
+      if (!payload?.enquiryId || !payload?.status) return
+      const targetId = String(payload.enquiryId)
+      setItems((prev) => {
+        const next = prev.map((item) =>
+          String(item.id) === targetId
+            ? {
+                ...item,
+                status: payload.status,
+                ownerResponse:
+                  payload.ownerResponse !== undefined
+                    ? payload.ownerResponse
+                    : item.ownerResponse,
+                updatedAt: payload.updatedAt || item.updatedAt,
+              }
+            : item,
+        )
+        if (statusFilter && payload.status !== statusFilter) {
+          return next.filter((item) => String(item.id) !== targetId)
+        }
+        return next
+      })
+      setReloadTick((prev) => prev + 1)
+    }
+
+    socket.on('enquiry:statusUpdated', handleStatusUpdated)
+    return () => {
+      socket.off('enquiry:statusUpdated', handleStatusUpdated)
+    }
+  }, [socket, statusFilter])
+
   const handleStatusChange = (nextStatus) => {
     setLoading(true)
     setStatusFilter(nextStatus)
@@ -124,9 +160,23 @@ export function MyEnquiriesPage() {
           </p>
         </div>
 
-        <Button variant="outline" size="sm" to="/listings">
-          Browse rooms
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRetry}
+            disabled={loading}
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>Refresh</span>
+          </Button>
+          <Button variant="outline" size="sm" to="/listings">
+            Browse rooms
+          </Button>
+        </div>
       </div>
 
       {/* Status Filter Pills */}

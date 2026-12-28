@@ -1,9 +1,11 @@
 import {
   ACTIVE_ENQUIRY_STATUSES,
+  ALLOWED_ENQUIRY_TRANSITIONS,
   Enquiry,
   serializeEnquiry,
 } from '../models/Enquiry.js'
 import { Listing } from '../models/Listing.js'
+import { emitEnquiryStatusUpdated } from '../services/messageService.js'
 import {
   parseEnquiryListQuery,
   validateCreateEnquiryBody,
@@ -257,19 +259,89 @@ export function createEnquiryController({
         )
       }
 
+      const previousStatus = existing.status
+      if (previousStatus === 'closed') {
+        return next(
+          createHttpError(
+            409,
+            'ENQUIRY_CLOSED',
+            'Closed enquiries cannot be reopened or edited.',
+          ),
+        )
+      }
+
+      const allowedNext = ALLOWED_ENQUIRY_TRANSITIONS[previousStatus]
+      if (!allowedNext || !allowedNext.has(updates.status)) {
+        return next(
+          createHttpError(
+            409,
+            'INVALID_STATUS_TRANSITION',
+            previousStatus === 'responded' && updates.status === 'pending'
+              ? 'Responded enquiries cannot be moved back to pending.'
+              : `Cannot transition enquiry status from ${previousStatus} to ${updates.status}.`,
+          ),
+        )
+      }
+
       // NOTE: Updating enquiry status NEVER changes Listing.availabilityStatus.
-      const updated = await EnquiryModel.findByIdAndUpdate(
-        id,
-        { $set: updates },
-        { new: true, runValidators: true },
-      )
-        .populate('listingId', 'title category rent deposit location images availabilityStatus moderationStatus')
-        .populate('renterId', 'fullName city avatarUrl')
+      let updated
+      try {
+        updated = await EnquiryModel.findOneAndUpdate(
+          { _id: id, status: previousStatus },
+          { $set: updates },
+          { new: true, runValidators: true },
+        )
+          .populate('listingId', 'title category rent deposit location images availabilityStatus moderationStatus')
+          .populate('renterId', 'fullName city avatarUrl')
+      } catch (error) {
+        if (error?.code === 11000) {
+          return next(
+            createHttpError(
+              409,
+              'ACTIVE_ENQUIRY_EXISTS',
+              'An active enquiry already exists for this renter and listing.',
+            ),
+          )
+        }
+        throw error
+      }
+
+      if (!updated) {
+        const latest = await EnquiryModel.findById(id)
+        if (latest?.status === 'closed') {
+          return next(
+            createHttpError(
+              409,
+              'ENQUIRY_CLOSED',
+              'Closed enquiries cannot be reopened or edited.',
+            ),
+          )
+        }
+        return next(
+          createHttpError(
+            409,
+            'STATUS_CONFLICT',
+            'Enquiry status was updated concurrently. Please refresh and try again.',
+          ),
+        )
+      }
+
+      const serialized = serializeEnquiry(updated)
+      emitEnquiryStatusUpdated(req.app?.get?.('io'), {
+        enquiryId: serialized.id,
+        status: serialized.status,
+        previousStatus,
+        ownerResponse: serialized.ownerResponse,
+        renterId: serialized.renterId,
+        ownerId: serialized.ownerId,
+        updatedAt: serialized.updatedAt,
+        source: 'manual',
+      })
 
       return res.status(200).json({
         success: true,
         message: 'Enquiry status updated.',
-        data: { enquiry: serializeEnquiry(updated) },
+        data: { enquiry: serialized },
       })
     } catch (error) {
       return next(error)

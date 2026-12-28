@@ -265,7 +265,7 @@ export function OwnerDashboardPage() {
                     <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
                       <img
                         src={imageUrl}
-                        alt={`${listing.title} placeholder`}
+                        alt={listing.title}
                         className="h-full w-full object-cover"
                       />
                       <div className="absolute top-3 left-3 flex flex-wrap gap-2">
@@ -278,7 +278,7 @@ export function OwnerDashboardPage() {
                       </div>
                       {!listing.images?.length ? (
                         <span className="absolute right-3 bottom-3 rounded-full bg-slate-900/75 px-2.5 py-1 text-[11px] font-medium text-white">
-                          Placeholder photo
+                          Default photo
                         </span>
                       ) : listing.images.length > 1 ? (
                         <span className="absolute right-3 bottom-3 rounded-full bg-slate-900/75 px-2.5 py-1 text-[11px] font-medium tabular-nums text-white">

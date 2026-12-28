@@ -37,7 +37,7 @@ export function NoticeDialog({ notice, onClose }) {
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
                 <Info className="h-5 w-5" aria-hidden="true" />
               </div>
-              <Badge tone="amber">{notice.phase || 'Phase 1 Preview'}</Badge>
+              <Badge tone="amber">{notice.phase || 'Notice'}</Badge>
             </div>
             <button
               type="button"

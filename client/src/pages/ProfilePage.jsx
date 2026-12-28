@@ -121,8 +121,7 @@ export function ProfilePage() {
             Verified account status
           </p>
           <p className="text-xs text-slate-600">
-            Role and account status are enforced by the RoomDekho server and
-            cannot be edited here.
+            Your role and account status are managed by RoomDekho for security.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -173,8 +172,7 @@ export function ProfilePage() {
           <div className="border-b border-slate-100 pb-3">
             <h2 className="text-lg font-bold text-slate-900">Profile details</h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Changes are saved directly to your MongoDB profile via{' '}
-              <code>PATCH /api/users/me</code>.
+              Keep your contact details and city up to date.
             </p>
           </div>
 
@@ -268,7 +266,7 @@ export function ProfilePage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
               <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-              Protected by Firebase ID token verification
+              Your account is securely protected
             </span>
             <Button type="submit" variant="primary" loading={profileLoading}>
               Save changes

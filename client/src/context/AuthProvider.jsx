@@ -108,7 +108,7 @@ export function AuthProvider({ children }) {
   const ensureConfigured = () => {
     if (!isFirebaseConfigured || !firebaseAuth) {
       throw new Error(
-        'Firebase client configuration is missing. Copy client/.env.example to client/.env and add your VITE_FIREBASE_* keys.',
+        'Sign-in is temporarily unavailable. Please try again later.',
       )
     }
   }

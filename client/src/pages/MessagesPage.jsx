@@ -299,6 +299,7 @@ export function MessagesPage() {
             lastMessage: payload.lastMessage,
             activityAt: payload.lastMessage.createdAt,
             unreadCount: nextUnread,
+            ...(payload.enquiryStatus ? { status: payload.enquiryStatus } : {}),
           }
         })
         return [...updated].sort(
@@ -306,8 +307,53 @@ export function MessagesPage() {
         )
       })
 
+      if (isActive && payload.enquiryStatus) {
+        setActiveEnquiry((prev) =>
+          prev && String(prev.id) === targetId
+            ? { ...prev, status: payload.enquiryStatus }
+            : prev,
+        )
+      }
+
       if (isActive && isIncoming) {
         markThreadRead(targetId)
+      }
+    }
+
+    const handleEnquiryStatusUpdated = (payload) => {
+      if (!payload?.enquiryId || !payload?.status) return
+      const targetId = String(payload.enquiryId)
+      const currentEnquiryId = routeEnquiryIdRef.current
+
+      setConversations((prev) =>
+        prev.map((item) =>
+          String(item.enquiryId) === targetId
+            ? {
+                ...item,
+                status: payload.status,
+                ownerResponse:
+                  payload.ownerResponse !== undefined
+                    ? payload.ownerResponse
+                    : item.ownerResponse,
+              }
+            : item,
+        ),
+      )
+
+      if (currentEnquiryId && String(currentEnquiryId) === targetId) {
+        setActiveEnquiry((prev) =>
+          prev && String(prev.id) === targetId
+            ? {
+                ...prev,
+                status: payload.status,
+                ownerResponse:
+                  payload.ownerResponse !== undefined
+                    ? payload.ownerResponse
+                    : prev.ownerResponse,
+                updatedAt: payload.updatedAt || prev.updatedAt,
+              }
+            : prev,
+        )
       }
     }
 
@@ -343,11 +389,13 @@ export function MessagesPage() {
     socket.on('message:new', handleMessageNew)
     socket.on('conversation:updated', handleConversationUpdated)
     socket.on('messages:read', handleMessagesRead)
+    socket.on('enquiry:statusUpdated', handleEnquiryStatusUpdated)
 
     return () => {
       socket.off('message:new', handleMessageNew)
       socket.off('conversation:updated', handleConversationUpdated)
       socket.off('messages:read', handleMessagesRead)
+      socket.off('enquiry:statusUpdated', handleEnquiryStatusUpdated)
     }
   }, [socket, myUserId, markThreadRead, loadConversations, setUnreadCount])
 
@@ -403,6 +451,7 @@ export function MessagesPage() {
     setSending(true)
     try {
       let sentMessage = null
+      let sentEnquiryStatus = null
       if (connected) {
         const ackData = await sendSocketMessage({
           enquiryId: routeEnquiryId,
@@ -410,6 +459,7 @@ export function MessagesPage() {
           clientMessageId,
         })
         sentMessage = ackData?.message
+        sentEnquiryStatus = ackData?.enquiryStatus || null
       } else {
         const token = await getIdToken()
         if (!token) throw new Error('Please log in again to send messages.')
@@ -418,6 +468,7 @@ export function MessagesPage() {
           clientMessageId,
         })
         sentMessage = restRes?.message
+        sentEnquiryStatus = restRes?.enquiryStatus || null
       }
 
       if (sentMessage) {
@@ -429,6 +480,7 @@ export function MessagesPage() {
                   ...item,
                   lastMessage: sentMessage,
                   activityAt: sentMessage.createdAt,
+                  ...(sentEnquiryStatus ? { status: sentEnquiryStatus } : {}),
                 }
               : item,
           )
@@ -437,9 +489,30 @@ export function MessagesPage() {
           )
         })
       }
+      if (sentEnquiryStatus) {
+        setActiveEnquiry((prev) =>
+          prev && String(prev.id) === String(routeEnquiryId)
+            ? { ...prev, status: sentEnquiryStatus }
+            : prev,
+        )
+      }
       setDraft('')
       pendingClientMsgIdRef.current = ''
     } catch (err) {
+      if (err?.code === 'ENQUIRY_CLOSED') {
+        setActiveEnquiry((prev) =>
+          prev && String(prev.id) === String(routeEnquiryId)
+            ? { ...prev, status: 'closed' }
+            : prev,
+        )
+        setConversations((prev) =>
+          prev.map((item) =>
+            String(item.enquiryId) === String(routeEnquiryId)
+              ? { ...item, status: 'closed' }
+              : item,
+          ),
+        )
+      }
       setSendError(err?.message || 'Could not send message. Please try again.')
     } finally {
       setSending(false)
@@ -512,7 +585,7 @@ export function MessagesPage() {
           className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900"
         >
           <AlertCircle className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
-          <span>{connectionError} You can still read and send messages via REST fallback.</span>
+          <span>{connectionError} You can still read and send messages normally.</span>
         </div>
       ) : null}
 

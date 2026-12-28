@@ -336,7 +336,7 @@ export function ListingsPage() {
         if (!cancelled) {
           setItems([])
           setPagination({ page: 1, limit: PAGE_LIMIT, total: 0, totalPages: 1 })
-          setError(err?.message || 'Could not load listings from the server.')
+          setError(err?.message || 'Could not load listings right now. Please try again.')
         }
       } finally {
         if (!cancelled) {
@@ -432,7 +432,7 @@ export function ListingsPage() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">
-            Live Marketplace
+            Explore Rentals
           </p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
             Browse rooms, PGs, flats &amp; apartments

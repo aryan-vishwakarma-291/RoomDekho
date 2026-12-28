@@ -2,6 +2,7 @@ import { Enquiry, serializeEnquiry } from '../models/Enquiry.js'
 import { Message, serializeMessage } from '../models/Message.js'
 import {
   assertEnquiryAccess,
+  emitEnquiryStatusUpdated,
   extractParticipantId,
   getUnreadCountForUser,
   markEnquiryMessagesRead,
@@ -22,9 +23,23 @@ function emitMessageEvents(io, result) {
       lastMessage: result.message,
       senderId: result.senderId,
       recipientId: result.recipientId,
+      enquiryStatus: result.enquiryStatus,
+      statusChanged: Boolean(result.statusChanged),
       conversationUnreadCount: result.conversationUnreadCount,
       recipientUnreadCount: result.recipientUnreadCount,
     })
+  if (result.statusChanged) {
+    emitEnquiryStatusUpdated(io, {
+      enquiryId: result.enquiryId,
+      status: result.enquiryStatus,
+      previousStatus: result.previousStatus,
+      ownerResponse: result.ownerResponse,
+      renterId: result.renterId,
+      ownerId: result.ownerId,
+      updatedAt: result.enquiryUpdatedAt,
+      source: 'message',
+    })
+  }
 }
 
 function emitReadEvent(io, result) {
@@ -215,6 +230,8 @@ export function createMessageController({
         data: {
           message: result.message,
           duplicate: result.duplicate,
+          enquiryStatus: result.enquiryStatus,
+          statusChanged: Boolean(result.statusChanged),
         },
       })
     } catch (error) {

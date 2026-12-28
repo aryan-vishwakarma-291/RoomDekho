@@ -37,7 +37,7 @@ const HOW_IT_WORKS_STEPS = [
     icon: MessageSquare,
     title: 'Enquire & talk directly',
     description:
-      'Send an enquiry, call the owner, or start a real-time chat (enquiries and live chat arrive in Phase 5).',
+      'Send an enquiry or chat directly with the property owner in real time.',
   },
   {
     step: '03',
@@ -57,7 +57,7 @@ const TRUST_POINTS = [
   {
     icon: Sparkles,
     title: 'No Hidden Booking Fees',
-    description: 'RoomDekho MVP is strictly enquiry-based — zero online payment prompts or surprise charges.',
+    description: 'RoomDekho is strictly enquiry-based — zero online payment prompts or surprise charges.',
   },
   {
     icon: ClipboardCheck,
@@ -100,8 +100,6 @@ export function HomePage() {
               <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-brand-200 bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-brand-800 shadow-xs sm:rounded-full">
                 <span className="h-2 w-2 rounded-full bg-brand-600" aria-hidden="true" />
                 <span>Enquiry-based rental marketplace</span>
-                <span className="text-slate-300" aria-hidden="true">•</span>
-                <span className="text-amber-800">Phase 1 preview data</span>
               </div>
 
               <h1 className="mt-5 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.1]">
@@ -208,23 +206,19 @@ export function HomePage() {
         <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
           <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-end">
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">
-                  Featured Preview
-                </p>
-                <Badge tone="amber">Sample placeholder data</Badge>
-              </div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">
+                Featured Stays
+              </p>
               <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                 Featured rooms, PGs &amp; flats
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
-                Sample listings showcasing RoomDekho&apos;s card layout, INR
-                pricing format, and manual availability badges. Live database
-                listings connect in Phases 3–4.
+                Explore rooms, PGs, flats, and apartments with upfront rent,
+                deposit, and availability status.
               </p>
             </div>
             <Button variant="outline" to="/listings" className="shrink-0">
-              <span>Browse all {SAMPLE_LISTINGS.length} samples</span>
+              <span>Browse all listings</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>

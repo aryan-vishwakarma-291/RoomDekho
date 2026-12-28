@@ -34,10 +34,10 @@ export function FavoriteButton({
 
     if (actionState === 'sample_only') {
       openNotice({
-        phase: 'Sample Preview',
-        title: 'Live listings required',
+        phase: 'Save Listing',
+        title: 'Open Browse Rooms to save',
         message:
-          'This homepage preview uses sample data. Open Browse Rooms to save live listings to your favourites.',
+          'Browse full listings to save properties to your favourites list and compare them anytime.',
       })
       return
     }

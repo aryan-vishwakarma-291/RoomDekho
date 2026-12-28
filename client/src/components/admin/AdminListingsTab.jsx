@@ -300,7 +300,7 @@ export function AdminListingsTab({ onStatsChange }) {
       const cleaned = result?.imageCleanup?.deleted || 0
       setItems((prev) => prev.filter((item) => item.id !== deleteTarget.id))
       setFeedback(
-        `Deleted "${deleteTarget.title}" permanently${cleaned > 0 ? ` (${cleaned} Cloudinary image${cleaned === 1 ? '' : 's'} cleaned up)` : ''}.`,
+        `Deleted "${deleteTarget.title}" permanently${cleaned > 0 ? ` (${cleaned} image${cleaned === 1 ? '' : 's'} removed)` : ''}.`,
       )
       setDeleteTarget(null)
       setReloadTick((t) => t + 1)
@@ -493,7 +493,7 @@ export function AdminListingsTab({ onStatsChange }) {
         title="Permanently delete listing?"
         message={
           deleteTarget
-            ? `This will permanently delete "${deleteTarget.title}" from MongoDB and remove its uploaded Cloudinary images. This cannot be undone.`
+            ? `This will permanently delete "${deleteTarget.title}" and all of its uploaded photos. This cannot be undone.`
             : ''
         }
         confirmLabel="Delete permanently"

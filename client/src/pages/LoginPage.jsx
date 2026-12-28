@@ -78,7 +78,7 @@ export function LoginPage() {
   return (
     <AuthCardLayout
       title="Welcome back"
-      subtitle="Log in to manage your RoomDekho profile and upcoming renter or owner tools."
+      subtitle="Log in to manage your RoomDekho profile, saved listings, enquiries, and messages."
       footer={
         <>
           New to RoomDekho?{' '}

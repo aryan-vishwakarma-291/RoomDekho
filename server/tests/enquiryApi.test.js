@@ -68,6 +68,8 @@ function matchesEnquiryFilter(doc, filter = {}) {
 function createInMemoryEnquiryModel(seedEnquiries = [], listingModel = null, usersById = {}) {
   const store = seedEnquiries.map((item) => ({ ...item }))
   let simulateRace11000 = false
+  let simulateUpdate11000 = false
+  let simulateUpdateConflict = false
 
   function populateDoc(doc, fields) {
     if (!doc) return null
@@ -156,6 +158,12 @@ function createInMemoryEnquiryModel(seedEnquiries = [], listingModel = null, use
     setSimulateRace11000(val) {
       simulateRace11000 = val
     },
+    setSimulateUpdate11000(val) {
+      simulateUpdate11000 = val
+    },
+    setSimulateUpdateConflict(val) {
+      simulateUpdateConflict = val
+    },
     getStore: () => store,
     find(filter = {}) {
       return makeQuery(store.filter((doc) => matchesEnquiryFilter(doc, filter)))
@@ -199,6 +207,34 @@ function createInMemoryEnquiryModel(seedEnquiries = [], listingModel = null, use
     },
     findByIdAndUpdate(id, update = {}) {
       const idx = store.findIndex((doc) => String(doc._id) === String(id))
+      if (idx === -1) return makeQuery([], true)
+      const next = {
+        ...store[idx],
+        ...(update.$set || {}),
+        updatedAt: new Date(),
+      }
+      store[idx] = next
+      return makeQuery([next], true)
+    },
+    findOneAndUpdate(filter = {}, update = {}) {
+      if (simulateUpdate11000) {
+        simulateUpdate11000 = false
+        const err = new Error('Duplicate key error')
+        err.code = 11000
+        return {
+          populate() {
+            return this
+          },
+          then(_resolve, reject) {
+            return Promise.reject(err).catch(reject)
+          },
+        }
+      }
+      if (simulateUpdateConflict) {
+        simulateUpdateConflict = false
+        return makeQuery([], true)
+      }
+      const idx = store.findIndex((doc) => matchesEnquiryFilter(doc, filter))
       if (idx === -1) return makeQuery([], true)
       const next = {
         ...store[idx],
@@ -367,6 +403,23 @@ function buildTestHarness() {
 
   const app = express()
   app.use(express.json())
+  const emitted = []
+  const fakeIo = {
+    to(room) {
+      const targets = [room]
+      const chain = {
+        to(extra) {
+          targets.push(extra)
+          return chain
+        },
+        emit(event, payload) {
+          emitted.push({ targets, event, payload })
+        },
+      }
+      return chain
+    },
+  }
+  app.set('io', fakeIo)
   const router = express.Router()
   router.post('/', verifyToken, attachUser, requireRole('renter'), controller.createEnquiry)
   router.get('/sent', verifyToken, attachUser, requireRole('renter'), controller.getSentEnquiries)
@@ -377,6 +430,7 @@ function buildTestHarness() {
 
   return {
     app,
+    emitted,
     enquiryModel,
     listingModel,
     listingA,
@@ -709,6 +763,155 @@ describe('Enquiry API authorization, invariants & lifecycle', () => {
       assert.equal(closeRes.status, 200)
       assert.equal((await closeRes.json()).data.enquiry.status, 'closed')
       assert.equal(listingModel.getById(listingA._id).availabilityStatus, 'available')
+    })
+  })
+
+  it('enforces valid transitions, locks closed enquiries, handles conflicts & 11000 races, and emits socket updates', async () => {
+    const {
+      app,
+      emitted,
+      enquiryModel,
+      closedEnquiry,
+      deletedListingEnquiry,
+      ownerA,
+    } = buildTestHarness()
+
+    await withServer(app, async (baseUrl) => {
+      // Closed enquiry cannot be reopened or edited
+      for (const body of [
+        { status: 'pending' },
+        { status: 'responded' },
+        { status: 'closed', ownerResponse: 'Trying to edit closed note.' },
+      ]) {
+        const res = await fetch(`${baseUrl}/api/enquiries/${closedEnquiry._id}/status`, {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer uid-owner-b',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        })
+        assert.equal(res.status, 409)
+        assert.equal((await res.json()).error.code, 'ENQUIRY_CLOSED')
+      }
+
+      // Transition pending -> responded emits enquiry:statusUpdated
+      const toRespondedRes = await fetch(
+        `${baseUrl}/api/enquiries/${deletedListingEnquiry._id}/status`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer uid-owner-a',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            status: 'responded',
+            ownerResponse: 'Initial note.',
+          }),
+        },
+      )
+      assert.equal(toRespondedRes.status, 200)
+      const statusEvents = emitted.filter((evt) => evt.event === 'enquiry:statusUpdated')
+      assert.equal(statusEvents.length, 1)
+      assert.equal(statusEvents[0].payload.status, 'responded')
+      assert.equal(statusEvents[0].payload.previousStatus, 'pending')
+      assert.equal(statusEvents[0].payload.source, 'manual')
+      assert.ok(statusEvents[0].targets.includes(`enquiry:${deletedListingEnquiry._id}`))
+      assert.ok(statusEvents[0].targets.includes(`user:${ownerA._id}`))
+      assert.ok(statusEvents[0].targets.includes(`user:${deletedListingEnquiry.renterId}`))
+
+      // Responded -> pending is rejected
+      const revertRes = await fetch(
+        `${baseUrl}/api/enquiries/${deletedListingEnquiry._id}/status`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer uid-owner-a',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ status: 'pending' }),
+        },
+      )
+      assert.equal(revertRes.status, 409)
+      assert.equal((await revertRes.json()).error.code, 'INVALID_STATUS_TRANSITION')
+
+      // Responded -> responded allowed to update ownerResponse note
+      const noteUpdateRes = await fetch(
+        `${baseUrl}/api/enquiries/${deletedListingEnquiry._id}/status`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer uid-owner-a',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            status: 'responded',
+            ownerResponse: 'Updated visit timing.',
+          }),
+        },
+      )
+      assert.equal(noteUpdateRes.status, 200)
+      assert.equal((await noteUpdateRes.json()).data.enquiry.ownerResponse, 'Updated visit timing.')
+
+      // Concurrent update conflict returns 409 STATUS_CONFLICT
+      enquiryModel.setSimulateUpdateConflict(true)
+      const conflictRes = await fetch(
+        `${baseUrl}/api/enquiries/${deletedListingEnquiry._id}/status`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer uid-owner-a',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ status: 'closed' }),
+        },
+      )
+      assert.equal(conflictRes.status, 409)
+      assert.equal((await conflictRes.json()).error.code, 'STATUS_CONFLICT')
+
+      // Duplicate key error (11000) returns 409 ACTIVE_ENQUIRY_EXISTS instead of 500
+      enquiryModel.setSimulateUpdate11000(true)
+      const dupRes = await fetch(
+        `${baseUrl}/api/enquiries/${deletedListingEnquiry._id}/status`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer uid-owner-a',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ status: 'closed' }),
+        },
+      )
+      assert.equal(dupRes.status, 409)
+      assert.equal((await dupRes.json()).error.code, 'ACTIVE_ENQUIRY_EXISTS')
+
+      // Final close succeeds and subsequent edits are blocked
+      const closeRes = await fetch(
+        `${baseUrl}/api/enquiries/${deletedListingEnquiry._id}/status`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer uid-owner-a',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ status: 'closed' }),
+        },
+      )
+      assert.equal(closeRes.status, 200)
+
+      const afterCloseRes = await fetch(
+        `${baseUrl}/api/enquiries/${deletedListingEnquiry._id}/status`,
+        {
+          method: 'PATCH',
+          headers: {
+            Authorization: 'Bearer uid-owner-a',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ status: 'responded' }),
+        },
+      )
+      assert.equal(afterCloseRes.status, 409)
+      assert.equal((await afterCloseRes.json()).error.code, 'ENQUIRY_CLOSED')
     })
   })
 })

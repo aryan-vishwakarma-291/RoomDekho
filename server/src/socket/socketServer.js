@@ -6,6 +6,7 @@ import { Message } from '../models/Message.js'
 import { User } from '../models/User.js'
 import {
   assertEnquiryAccess,
+  emitEnquiryStatusUpdated,
   markEnquiryMessagesRead,
   persistMessage,
 } from '../services/messageService.js'
@@ -147,14 +148,33 @@ export function createSocketServer(
               lastMessage: result.message,
               senderId: result.senderId,
               recipientId: result.recipientId,
+              enquiryStatus: result.enquiryStatus,
+              statusChanged: Boolean(result.statusChanged),
               conversationUnreadCount: result.conversationUnreadCount,
               recipientUnreadCount: result.recipientUnreadCount,
             })
+          if (result.statusChanged) {
+            emitEnquiryStatusUpdated(io, {
+              enquiryId: result.enquiryId,
+              status: result.enquiryStatus,
+              previousStatus: result.previousStatus,
+              ownerResponse: result.ownerResponse,
+              renterId: result.renterId,
+              ownerId: result.ownerId,
+              updatedAt: result.enquiryUpdatedAt,
+              source: 'message',
+            })
+          }
         }
 
         sendAck(ack, {
           ok: true,
-          data: { message: result.message, duplicate: result.duplicate },
+          data: {
+            message: result.message,
+            duplicate: result.duplicate,
+            enquiryStatus: result.enquiryStatus,
+            statusChanged: Boolean(result.statusChanged),
+          },
         })
       } catch (error) {
         sendAck(ack, {

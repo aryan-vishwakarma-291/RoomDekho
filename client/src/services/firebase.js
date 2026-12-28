@@ -46,7 +46,7 @@ export function mapFirebaseError(error) {
     case 'auth/user-disabled':
       return 'This account has been disabled. Please contact support.'
     case 'auth/network-request-failed':
-      return 'Network error while reaching Firebase. Check your connection and try again.'
+      return 'Network error while signing in. Please check your connection and try again.'
     default:
       return error?.message || 'Authentication failed. Please try again.'
   }

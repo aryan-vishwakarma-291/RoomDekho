@@ -4,6 +4,16 @@ export const ENQUIRY_STATUS_OPTIONS = [
   { value: 'closed', label: 'Closed' },
 ]
 
+export function getAllowedOwnerStatusOptions(currentStatus) {
+  if (currentStatus === 'responded') {
+    return ENQUIRY_STATUS_OPTIONS.filter((opt) => opt.value !== 'pending')
+  }
+  if (currentStatus === 'closed') {
+    return ENQUIRY_STATUS_OPTIONS.filter((opt) => opt.value === 'closed')
+  }
+  return ENQUIRY_STATUS_OPTIONS
+}
+
 export const ENQUIRY_STATUS_META = {
   pending: {
     label: 'Pending',

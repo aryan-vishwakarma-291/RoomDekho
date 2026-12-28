@@ -41,10 +41,8 @@ export function AuthCardLayout({ title, subtitle, children, footer }) {
                 aria-hidden="true"
               />
               <p>
-                <strong>Firebase client config missing:</strong> Copy{' '}
-                <code>client/.env.example</code> to <code>client/.env</code> and
-                fill in your <code>VITE_FIREBASE_*</code> keys, then restart the
-                Vite dev server.
+                <strong>Sign-in is temporarily unavailable.</strong> Please try
+                again later or contact support if the issue persists.
               </p>
             </div>
           ) : null}

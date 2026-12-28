@@ -65,6 +65,25 @@ export async function assertEnquiryAccess(
   return enquiry
 }
 
+export function emitEnquiryStatusUpdated(io, payload) {
+  if (!io || !payload?.enquiryId) return
+  const eventPayload = {
+    enquiryId: String(payload.enquiryId),
+    status: payload.status,
+    previousStatus: payload.previousStatus,
+    ownerResponse: payload.ownerResponse ?? '',
+    renterId: String(payload.renterId || ''),
+    ownerId: String(payload.ownerId || ''),
+    updatedAt: payload.updatedAt || new Date(),
+    source: payload.source || 'manual',
+  }
+  // Single chained emit deduplicates sockets present in multiple rooms.
+  io.to(`enquiry:${eventPayload.enquiryId}`)
+    .to(`user:${eventPayload.renterId}`)
+    .to(`user:${eventPayload.ownerId}`)
+    .emit('enquiry:statusUpdated', eventPayload)
+}
+
 export async function persistMessage({
   enquiryId,
   user,
@@ -84,6 +103,9 @@ export async function persistMessage({
   }
 
   const recipientId = getOtherParticipantId(enquiry, user._id)
+  const renterId = extractParticipantId(enquiry.renterId)
+  const ownerId = extractParticipantId(enquiry.ownerId)
+  const isOwnerSender = ownerId === String(user._id)
 
   if (clientMessageId) {
     const existing = await MessageModel.findOne({
@@ -110,7 +132,14 @@ export async function persistMessage({
         }),
         recipientId: String(recipientId),
         senderId: String(user._id),
+        renterId,
+        ownerId,
         enquiryId: String(enquiry._id),
+        previousStatus: enquiry.status,
+        enquiryStatus: enquiry.status,
+        ownerResponse: enquiry.ownerResponse || '',
+        enquiryUpdatedAt: enquiry.updatedAt || null,
+        statusChanged: false,
         duplicate: true,
       }
     }
@@ -152,12 +181,47 @@ export async function persistMessage({
           }),
           recipientId: String(recipientId),
           senderId: String(user._id),
+          renterId,
+          ownerId,
           enquiryId: String(enquiry._id),
+          previousStatus: enquiry.status,
+          enquiryStatus: enquiry.status,
+          ownerResponse: enquiry.ownerResponse || '',
+          enquiryUpdatedAt: enquiry.updatedAt || null,
+          statusChanged: false,
           duplicate: true,
         }
       }
     }
     throw error
+  }
+
+  // First owner chat reply automatically promotes pending -> responded without touching Listing.availabilityStatus.
+  const previousStatus = enquiry.status
+  let enquiryStatus = enquiry.status
+  let ownerResponse = enquiry.ownerResponse || ''
+  let enquiryUpdatedAt = enquiry.updatedAt || created.createdAt
+  let statusChanged = false
+
+  if (isOwnerSender && enquiry.status === 'pending') {
+    const transitioned = await EnquiryModel.findOneAndUpdate(
+      { _id: enquiry._id, status: 'pending' },
+      { $set: { status: 'responded' } },
+      { new: true },
+    )
+    if (transitioned) {
+      enquiryStatus = transitioned.status
+      ownerResponse = transitioned.ownerResponse || ownerResponse
+      enquiryUpdatedAt = transitioned.updatedAt || created.createdAt
+      statusChanged = true
+    } else {
+      const latest = await EnquiryModel.findById(enquiry._id)
+      if (latest) {
+        enquiryStatus = latest.status
+        ownerResponse = latest.ownerResponse || ownerResponse
+        enquiryUpdatedAt = latest.updatedAt || enquiryUpdatedAt
+      }
+    }
   }
 
   const serialized = serializeMessage({
@@ -192,7 +256,14 @@ export async function persistMessage({
     message: serialized,
     recipientId: String(recipientId),
     senderId: String(user._id),
+    renterId,
+    ownerId,
     enquiryId: String(enquiry._id),
+    previousStatus,
+    enquiryStatus,
+    ownerResponse,
+    enquiryUpdatedAt,
+    statusChanged,
     conversationUnreadCount,
     recipientUnreadCount,
     duplicate: false,

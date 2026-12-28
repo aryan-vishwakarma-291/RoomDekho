@@ -132,7 +132,9 @@ RoomDekho/
 - Phases 3–7 sequentially after Phase 2 verification.
 
 ## 8. Last Completed Work
-- `2026-12-26`: Completed **Phase 7, Step 3 (Final Documentation & UI Cleanup)** — updated stale Phase 1/5 copy in `Navbar.jsx`, `Footer.jsx`, `ListingDetailPage.jsx`, `ListingPreviewDialog.jsx`, and `NotFoundPage.jsx`; rewrote `README.md`, `client/README.md`, and `docs/DEPLOYMENT.md`; synced `PROJECT_MEMORY.md`, `DEVELOPMENT_PHASES.md`, and `TASK_TRACKER.md`.
+- `2026-12-28`: Completed **Frontend User-Facing Copy Audit & Cleanup** — removed/replaced all dev phase labels, MVP/preview/sample notices, tech-stack text, env-file errors, and internal wording across 21 files in `client/src/` (preserving validation, enquiry rules, and prod guards). Verified scan (`0` remaining user-visible hits), `oxlint` **0/0** (61 files), and `vite build` `2.05s`. *(Note: `HomePage.jsx` still displays static featured cards from `client/src/data/sampleListings.js`.)*
+- Previously (`2026-12-26`): Implemented **Enquiry Status Workflow Improvements** (`server` **83/83**, 26 suites, `oxlint` **0/0**, `vite build` `2.42s`).
+- Previously (`2026-12-26`): Pushed commit `be56743` and duplicate `Enquiry` index fix `3b8ad41` to GitHub (`origin/main`).
 
 ## 9. Exact Next Recommended Task
 - Review `git status`, commit and push Phases 3–7 cleanly to GitHub (confirming zero `.env` or credential files staged), then deploy `server/` to **Render** and `client/` to **Vercel** following [`docs/DEPLOYMENT.md`](./DEPLOYMENT.md) and execute live smoke tests.

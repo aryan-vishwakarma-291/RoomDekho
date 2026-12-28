@@ -93,7 +93,7 @@ Error:
 | `POST` | `/api/enquiries` | `renter` | **[Implemented & Unit-Tested]** Send enquiry for an active listing (`listingId`, `message`, optional `preferredMoveIn`). Prevents duplicate active (`pending`/`responded`) enquiries (`409`). Never alters `availabilityStatus`. *(Conversation auto-creation arrives with Socket.IO in next Phase 5 task.)* |
 | `GET` | `/api/enquiries/sent` | `renter` | **[Implemented & Unit-Tested]** List enquiries sent by current renter (`status`, `page`, `limit`). Handles deleted/hidden listings safely. |
 | `GET` | `/api/enquiries/received` | `owner` | **[Implemented & Unit-Tested]** List enquiries received for owner's own listings (`status`, `page`, `limit`) plus `counts` (`total`, `pending`, `responded`, `closed`). |
-| `PATCH` | `/api/enquiries/:id/status` | `owner` (own) | **[Implemented & Unit-Tested]** Update enquiry status (`pending`, `responded`, `closed`) and optional `ownerResponse` (strict ownership `403`). Never alters `availabilityStatus`. |
+| `PATCH` | `/api/enquiries/:id/status` | `owner` (own) | **[Implemented & Unit-Tested]** Update enquiry status (`pending` → `responded`/`closed`, `responded` → `responded`/`closed`; rejects `responded` → `pending` with `409 INVALID_STATUS_TRANSITION`; closed enquiries are immutable and reject edits/reopening with `409 ENQUIRY_CLOSED`; handles `11000`/race conflicts with `409`). Emits `enquiry:statusUpdated` via Socket.IO. Never alters `availabilityStatus`. |
 
 ## 7. Messaging (`/api/messages` — Enquiry-Linked Threads)
 
@@ -104,13 +104,13 @@ Each `Enquiry` serves as its own conversation thread (`enquiryId`). All routes r
 | `GET` | `/api/messages/unread-count` | `renter` / `owner` | **[Implemented & Unit-Tested]** Total unread message count for current user. |
 | `GET` | `/api/messages/conversations` | `renter` / `owner` | **[Implemented & Unit-Tested]** List user's enquiry threads (`page`, `limit`, `status`) with `lastMessage`, per-thread `unreadCount`, `totalUnread`, and safe `counterpart`. |
 | `GET` | `/api/messages/conversations/:enquiryId/messages` | Participant only | **[Implemented & Unit-Tested]** Paginated chronological message history (`page`, `limit`, `hasMore`); closed enquiries remain readable (`403` for non-participants). |
-| `POST` | `/api/messages/conversations/:enquiryId/messages` | Participant only | **[Implemented & Unit-Tested]** Persist message (`body`, optional `clientMessageId` dedup) and broadcast via Socket.IO; blocks closed enquiries (`403 ENQUIRY_CLOSED`). |
+| `POST` | `/api/messages/conversations/:enquiryId/messages` | Participant only | **[Implemented & Unit-Tested]** Persist message (`body`, optional `clientMessageId` dedup) and broadcast via Socket.IO; first owner reply automatically promotes `pending` → `responded` and emits `enquiry:statusUpdated` (subsequent replies preserve `responded`); returns `enquiryStatus` and `statusChanged`; blocks closed enquiries (`403 ENQUIRY_CLOSED`). |
 | `PATCH` | `/api/messages/conversations/:enquiryId/read` | Participant only | **[Implemented & Unit-Tested]** Mark incoming unread messages in the enquiry as read and emit `messages:read`. |
 
 ### Implemented Socket.IO Events
 - Handshake auth: `socket.handshake.auth.token` (Firebase ID token verified by Firebase Admin SDK + MongoDB active `renter`/`owner` lookup).
 - Client → Server (with ack `{ ok, data | error }`): `conversation:join`, `conversation:leave`, `message:send`, `conversation:read`.
-- Server → Client: `message:new`, `conversation:updated`, `messages:read`.
+- Server → Client: `message:new`, `conversation:updated` (includes `enquiryStatus`, `statusChanged`), `messages:read`, `enquiry:statusUpdated` (`{ enquiryId, status, previousStatus, ownerResponse, renterId, ownerId, updatedAt, source }` broadcast to `enquiry:<id>`, `user:<renterId>`, and `user:<ownerId>`).
 
 ## 8. Reports (`/api/reports`)
 

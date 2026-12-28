@@ -86,8 +86,20 @@ function createInMemoryEnquiryModel(seedEnquiries = [], listingsById = {}, users
   }
 
   return {
+    getStore: () => store,
     find: (filter = {}) => makeQuery(store.filter((doc) => matchesFilter(doc, filter))),
     findById: (id) => makeQuery(store.filter((doc) => String(doc._id) === String(id)), true),
+    findOneAndUpdate(filter = {}, update = {}) {
+      const idx = store.findIndex((doc) => matchesFilter(doc, filter))
+      if (idx === -1) return makeQuery([], true)
+      const next = {
+        ...store[idx],
+        ...(update.$set || {}),
+        updatedAt: new Date(),
+      }
+      store[idx] = next
+      return makeQuery([next], true)
+    },
   }
 }
 
@@ -636,10 +648,35 @@ describe('Messaging REST APIs', () => {
       )
       assert.equal(spoofRes.status, 400)
 
-      // Valid owner-to-renter message persisted before broadcast
+      // Renter message on pending enquiry must NOT change status or emit enquiry:statusUpdated
+      const renterFirstRes = await fetch(
+        `${baseUrl}/api/messages/conversations/${openEnquiry._id}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer uid-renter-a',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            body: 'Just following up before my visit.',
+            clientMessageId: 'msg-renter-1',
+          }),
+        },
+      )
+      assert.equal(renterFirstRes.status, 201)
+      const renterFirstBody = await renterFirstRes.json()
+      assert.equal(renterFirstBody.data.enquiryStatus, 'pending')
+      assert.equal(renterFirstBody.data.statusChanged, false)
+      assert.equal(
+        emitted.filter((evt) => evt.event === 'enquiry:statusUpdated').length,
+        0,
+      )
+
+      // Valid owner-to-renter message persisted before broadcast AND auto-promotes pending -> responded
       let persistedBeforeEmit = false
+      const emitsBeforeOwnerReply = emitted.length
       messageModel.setBeforeCreateHook(() => {
-        persistedBeforeEmit = emitted.length === 0
+        persistedBeforeEmit = emitted.length === emitsBeforeOwnerReply
       })
       const sendRes = await fetch(
         `${baseUrl}/api/messages/conversations/${openEnquiry._id}/messages`,
@@ -660,16 +697,31 @@ describe('Messaging REST APIs', () => {
       assert.equal(persistedBeforeEmit, true)
       assert.equal(sendBody.data.message.senderId, String(ownerA._id))
       assert.equal(sendBody.data.message.recipientId, String(renterA._id))
+      assert.equal(sendBody.data.enquiryStatus, 'responded')
+      assert.equal(sendBody.data.statusChanged, true)
       assert.ok(emitted.some((evt) => evt.event === 'message:new'))
-      const convUpdatedEvt = emitted.find((evt) => evt.event === 'conversation:updated')
+      const convUpdatedEvt = emitted
+        .filter((evt) => evt.event === 'conversation:updated')
+        .at(-1)
       assert.ok(convUpdatedEvt)
       assert.ok(convUpdatedEvt.targets.includes(`user:${renterA._id}`))
       assert.ok(convUpdatedEvt.targets.includes(`user:${ownerA._id}`))
       assert.equal(convUpdatedEvt.payload.conversationUnreadCount, 1)
       assert.equal(convUpdatedEvt.payload.recipientUnreadCount, 1)
+      assert.equal(convUpdatedEvt.payload.enquiryStatus, 'responded')
+      assert.equal(convUpdatedEvt.payload.statusChanged, true)
 
-      // Second message increments authoritative unread counts (1 -> 2)
-      await fetch(
+      const statusEvts = emitted.filter((evt) => evt.event === 'enquiry:statusUpdated')
+      assert.equal(statusEvts.length, 1)
+      assert.equal(statusEvts[0].payload.status, 'responded')
+      assert.equal(statusEvts[0].payload.previousStatus, 'pending')
+      assert.equal(statusEvts[0].payload.source, 'message')
+      assert.ok(statusEvts[0].targets.includes(`enquiry:${openEnquiry._id}`))
+      assert.ok(statusEvts[0].targets.includes(`user:${renterA._id}`))
+      assert.ok(statusEvts[0].targets.includes(`user:${ownerA._id}`))
+
+      // Second message increments authoritative unread counts (1 -> 2) and preserves responded status
+      const secondSendRes = await fetch(
         `${baseUrl}/api/messages/conversations/${openEnquiry._id}/messages`,
         {
           method: 'POST',
@@ -683,11 +735,20 @@ describe('Messaging REST APIs', () => {
           }),
         },
       )
+      const secondSendBody = await secondSendRes.json()
+      assert.equal(secondSendBody.data.enquiryStatus, 'responded')
+      assert.equal(secondSendBody.data.statusChanged, false)
+      assert.equal(
+        emitted.filter((evt) => evt.event === 'enquiry:statusUpdated').length,
+        1,
+      )
       const secondConvEvt = emitted
         .filter((evt) => evt.event === 'conversation:updated')
         .at(-1)
       assert.equal(secondConvEvt.payload.conversationUnreadCount, 2)
       assert.equal(secondConvEvt.payload.recipientUnreadCount, 2)
+      assert.equal(secondConvEvt.payload.enquiryStatus, 'responded')
+      assert.equal(secondConvEvt.payload.statusChanged, false)
 
       // Duplicate submission ignored cleanly (no second broadcast)
       const beforeDupEmitCount = emitted.length
@@ -706,7 +767,9 @@ describe('Messaging REST APIs', () => {
         },
       )
       assert.equal(dupRes.status, 200)
-      assert.equal((await dupRes.json()).data.duplicate, true)
+      const dupBody = await dupRes.json()
+      assert.equal(dupBody.data.duplicate, true)
+      assert.equal(dupBody.data.statusChanged, false)
       assert.equal(emitted.length, beforeDupEmitCount)
     })
   })
@@ -777,5 +840,165 @@ describe('Socket.IO server authentication & participation', () => {
       io.close()
       httpServer.close()
     }
+  })
+
+  it('auto-promotes pending -> responded on first owner Socket.IO message:send and emits enquiry:statusUpdated', async () => {
+    const {
+      usersByUid,
+      enquiryModel,
+      messageModel,
+      openEnquiry,
+      closedEnquiry,
+      renterA,
+      ownerA,
+    } = buildTestHarness()
+    const httpServer = createServer()
+    const io = createSocketServer(httpServer, {
+      verifyToken: async (token) => {
+        const user = usersByUid[token]
+        if (!user) throw new Error('Invalid token')
+        return { uid: user.firebaseUid }
+      },
+      findUserByFirebaseUid: async (uid) => usersByUid[uid] || null,
+      EnquiryModel: enquiryModel,
+      MessageModel: messageModel,
+    })
+
+    const emitted = []
+    io.to = (room) => {
+      const targets = [room]
+      const chain = {
+        to(extra) {
+          targets.push(extra)
+          return chain
+        },
+        emit(event, payload) {
+          emitted.push({ targets, event, payload })
+        },
+      }
+      return chain
+    }
+
+    function connectFakeSocket(user) {
+      const handlers = new Map()
+      const fakeSocket = {
+        data: { user },
+        joinedRooms: [],
+        join: async (room) => {
+          fakeSocket.joinedRooms.push(room)
+        },
+        leave: async () => {},
+        on(event, fn) {
+          handlers.set(event, fn)
+        },
+      }
+      const connectionHandlers = io.sockets.listeners('connection')
+      assert.ok(connectionHandlers.length >= 1, 'Expected Socket.IO connection handler')
+      connectionHandlers[0](fakeSocket)
+      return {
+        socket: fakeSocket,
+        emitEvent: (event, payload) =>
+          new Promise((resolve) => {
+            const fn = handlers.get(event)
+            fn(payload, (ack) => resolve(ack))
+          }),
+      }
+    }
+
+    try {
+      const renterConn = connectFakeSocket(renterA)
+      const ownerConn = connectFakeSocket(ownerA)
+
+      // 1. Renter socket message keeps status pending and does not emit enquiry:statusUpdated
+      const renterAck = await renterConn.emitEvent('message:send', {
+        enquiryId: String(openEnquiry._id),
+        body: 'Looking forward to hearing back!',
+        clientMessageId: 'sock-r1',
+      })
+      assert.equal(renterAck.ok, true)
+      assert.equal(renterAck.data.enquiryStatus, 'pending')
+      assert.equal(renterAck.data.statusChanged, false)
+      assert.equal(
+        emitted.filter((evt) => evt.event === 'enquiry:statusUpdated').length,
+        0,
+      )
+
+      // 2. First owner socket message auto-transitions pending -> responded and broadcasts status update
+      const ownerAck1 = await ownerConn.emitEvent('message:send', {
+        enquiryId: String(openEnquiry._id),
+        body: 'Sure, please visit tomorrow at 5 PM.',
+        clientMessageId: 'sock-o1',
+      })
+      assert.equal(ownerAck1.ok, true)
+      assert.equal(ownerAck1.data.enquiryStatus, 'responded')
+      assert.equal(ownerAck1.data.statusChanged, true)
+
+      const statusEvts = emitted.filter((evt) => evt.event === 'enquiry:statusUpdated')
+      assert.equal(statusEvts.length, 1)
+      assert.equal(statusEvts[0].payload.status, 'responded')
+      assert.equal(statusEvts[0].payload.previousStatus, 'pending')
+      assert.equal(statusEvts[0].payload.source, 'message')
+      assert.ok(statusEvts[0].targets.includes(`enquiry:${openEnquiry._id}`))
+      assert.ok(statusEvts[0].targets.includes(`user:${renterA._id}`))
+      assert.ok(statusEvts[0].targets.includes(`user:${ownerA._id}`))
+
+      // 3. Subsequent owner & renter socket messages preserve responded status
+      const ownerAck2 = await ownerConn.emitEvent('message:send', {
+        enquiryId: String(openEnquiry._id),
+        body: 'Sharing parking entry instructions.',
+        clientMessageId: 'sock-o2',
+      })
+      assert.equal(ownerAck2.ok, true)
+      assert.equal(ownerAck2.data.enquiryStatus, 'responded')
+      assert.equal(ownerAck2.data.statusChanged, false)
+
+      const renterAck2 = await renterConn.emitEvent('message:send', {
+        enquiryId: String(openEnquiry._id),
+        body: 'Thanks, see you tomorrow!',
+        clientMessageId: 'sock-r2',
+      })
+      assert.equal(renterAck2.ok, true)
+      assert.equal(renterAck2.data.enquiryStatus, 'responded')
+      assert.equal(renterAck2.data.statusChanged, false)
+      assert.equal(
+        emitted.filter((evt) => evt.event === 'enquiry:statusUpdated').length,
+        1,
+      )
+
+      // 4. Closed enquiry remains blocked over Socket.IO
+      const closedAck = await ownerConn.emitEvent('message:send', {
+        enquiryId: String(closedEnquiry._id),
+        body: 'Trying to message closed thread.',
+        clientMessageId: 'sock-closed',
+      })
+      assert.equal(closedAck.ok, false)
+      assert.equal(closedAck.error.code, 'ENQUIRY_CLOSED')
+    } finally {
+      io.close()
+      httpServer.close()
+    }
+  })
+
+  it('never overwrites a concurrently closed enquiry during owner reply persistence', async () => {
+    const { enquiryModel, messageModel, openEnquiry, ownerA } = buildTestHarness()
+    messageModel.setBeforeCreateHook(() => {
+      // Simulate owner closing enquiry in another tab between read and conditional update
+      const store = enquiryModel.getStore()
+      const target = store.find((item) => String(item._id) === String(openEnquiry._id))
+      if (target) target.status = 'closed'
+    })
+
+    const result = await persistMessage({
+      enquiryId: openEnquiry._id,
+      user: ownerA,
+      rawBody: { body: 'In-flight reply racing with close', clientMessageId: 'race-1' },
+      EnquiryModel: enquiryModel,
+      MessageModel: messageModel,
+    })
+
+    assert.equal(result.statusChanged, false)
+    assert.equal(result.enquiryStatus, 'closed')
+    const finalDoc = await enquiryModel.findById(openEnquiry._id)
+    assert.equal(finalDoc.status, 'closed')
   })
 })

@@ -17,12 +17,10 @@ export function resolveApiBaseUrl({
 }
 
 let API_BASE_URL = ''
-let API_CONFIG_ERROR = ''
 
 try {
   API_BASE_URL = resolveApiBaseUrl()
 } catch (error) {
-  API_CONFIG_ERROR = error.message
   console.error(`[config] ${error.message}`)
 }
 
@@ -38,8 +36,7 @@ export class ApiError extends Error {
 export async function apiRequest(path, { method = 'GET', token, body } = {}) {
   if (!API_BASE_URL) {
     throw new ApiError(
-      API_CONFIG_ERROR ||
-        'Frontend configuration error: VITE_API_BASE_URL is required in production.',
+      'Service is temporarily unavailable. Please try again later.',
       { status: 500, code: 'CONFIG_ERROR' },
     )
   }
@@ -67,7 +64,7 @@ export async function apiRequest(path, { method = 'GET', token, body } = {}) {
     })
   } catch {
     throw new ApiError(
-      'Could not reach the RoomDekho server. Make sure the backend is running and try again.',
+      'Could not connect to RoomDekho right now. Please check your internet connection and try again.',
       { status: 0, code: 'NETWORK_ERROR' },
     )
   }

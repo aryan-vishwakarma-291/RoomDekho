@@ -16,7 +16,7 @@ export function RoleRoute({ allowedRoles, children }) {
         <EmptyState
           icon={ShieldAlert}
           title="Access restricted"
-          description="Your current account role does not have permission to view this page. Backend authorization also enforces this rule."
+          description="Your current account role does not have permission to view this page."
           actionLabel="Go to profile"
           actionTo="/profile"
         />

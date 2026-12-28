@@ -56,10 +56,10 @@ export function ListingPreviewDialog({ listing, onClose }) {
   const triggerPhaseNotice = (feature) => {
     handleClose()
     openNotice({
-      phase: 'Sample Preview',
-      title: `${feature} requires a live listing`,
+      phase: 'Listing Preview',
+      title: `${feature} is available on full listings`,
       message:
-        'This homepage card is a sample preview. Open Browse Rooms to view live listings, submit enquiries, save favourites, and message property owners in real time. Enquiries never change availability automatically.',
+        'Open Browse Rooms to explore full property details, submit enquiries, save favourites, and message property owners in real time. Enquiries never change availability automatically.',
     })
   }
 
@@ -222,7 +222,7 @@ export function ListingPreviewDialog({ listing, onClose }) {
                       className="h-3.5 w-3.5 text-emerald-600"
                       aria-hidden="true"
                     />
-                    Sample owner profile (placeholder)
+                    Property Owner
                   </p>
                 </div>
               </div>
@@ -238,9 +238,9 @@ export function ListingPreviewDialog({ listing, onClose }) {
                 aria-hidden="true"
               />
               <p>
-                <strong>Sample preview card:</strong> Browse live listings on{' '}
-                <strong>Browse Rooms</strong> to open full property details,
-                send enquiries, and chat directly with owners. RoomDekho has no
+                <strong>Direct enquiry:</strong> Open{' '}
+                <strong>Browse Rooms</strong> for full property details,
+                enquiries, and real-time chat with owners. RoomDekho has no
                 online payment or automatic booking confirmation.
               </p>
             </div>

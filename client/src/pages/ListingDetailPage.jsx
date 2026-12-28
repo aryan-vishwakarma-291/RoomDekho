@@ -252,7 +252,7 @@ export function ListingDetailPage() {
 
               {!hasRealImages ? (
                 <span className="absolute bottom-3 left-3 rounded-full bg-slate-900/75 px-3 py-1 text-xs font-medium text-white">
-                  Placeholder photo
+                  Default photo
                 </span>
               ) : null}
             </div>

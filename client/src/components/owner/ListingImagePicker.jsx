@@ -200,13 +200,13 @@ export function ListingImagePicker({
           <div className="h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-200">
             <img
               src={placeholderImage}
-              alt="Default category placeholder"
+              alt="Default category photo"
               className="h-full w-full object-cover"
             />
           </div>
           <p className="text-xs leading-relaxed text-slate-600">
             No photos selected yet. If you save without adding photos, a default
-            category placeholder image is shown until you upload photos.
+            category photo is shown until you upload your own photos.
           </p>
         </div>
       ) : null}

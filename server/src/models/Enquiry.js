@@ -2,6 +2,11 @@ import mongoose from 'mongoose'
 
 export const ENQUIRY_STATUSES = ['pending', 'responded', 'closed']
 export const ACTIVE_ENQUIRY_STATUSES = ['pending', 'responded']
+export const ALLOWED_ENQUIRY_TRANSITIONS = Object.freeze({
+  pending: new Set(['pending', 'responded', 'closed']),
+  responded: new Set(['responded', 'closed']),
+  closed: new Set([]),
+})
 
 const enquirySchema = new mongoose.Schema(
   {

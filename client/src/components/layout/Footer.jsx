@@ -94,7 +94,7 @@ export function Footer() {
             </nav>
           </div>
 
-          {/* Honest MVP Note */}
+          {/* Platform Notice */}
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
               Platform Notice
@@ -114,8 +114,8 @@ export function Footer() {
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-slate-200 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center">
-          <p>© {CURRENT_YEAR} RoomDekho. Built as an enquiry-based rental marketplace MVP.</p>
-          <p>React + Vite + Tailwind CSS · Express + MongoDB + Socket.IO</p>
+          <p>© {CURRENT_YEAR} RoomDekho. All rights reserved.</p>
+          <p>Direct owner connections · Rooms, PGs, flats &amp; apartments</p>
         </div>
       </div>
     </footer>

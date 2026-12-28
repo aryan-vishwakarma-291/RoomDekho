@@ -364,7 +364,7 @@ export function AdminUsersTab({ onStatsChange }) {
         }
         message={
           confirmTarget?.nextStatus === 'suspended'
-            ? `"${confirmTarget.user.fullName}" (${confirmTarget.user.email}) will immediately lose API and real-time messaging access until reactivated.`
+            ? `"${confirmTarget.user.fullName}" (${confirmTarget.user.email}) will immediately lose access to their account and messaging until reactivated.`
             : `"${confirmTarget?.user?.fullName}" (${confirmTarget?.user?.email}) will regain access to their RoomDekho account.`
         }
         confirmLabel={

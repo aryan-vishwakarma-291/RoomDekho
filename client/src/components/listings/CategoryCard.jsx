@@ -31,7 +31,7 @@ export function CategoryCard({ category, count }) {
           <Icon className="h-6 w-6" aria-hidden="true" />
         </div>
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium tabular-nums text-slate-600">
-          {count} {count === 1 ? 'sample' : 'samples'}
+          {count} {count === 1 ? 'listing' : 'listings'}
         </span>
       </div>
 

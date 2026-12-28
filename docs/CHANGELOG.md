@@ -234,3 +234,20 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Updated `client/src/services/socket.js` (exported `resolveSocketUrl()` — fails clearly in production if `VITE_SOCKET_URL` is missing, preserves dev fallback and trailing-slash stripping).
 - Verified `client/vercel.json`, config guard assertions (**7/7 passed**), `oxlint` (**0/0**, 61 files), and `vite build` (`2.12s`). No backend files modified; nothing deployed.
 - Updated `TESTING.md` and `CHANGELOG.md`.
+
+### 2026-12-26 — Enquiry Status Workflow Improvements
+- **Backend:** Added `ALLOWED_ENQUIRY_TRANSITIONS` in `server/src/models/Enquiry.js`; updated `server/src/services/messageService.js` (`persistMessage` atomically auto-promotes `pending` → `responded` on the owner's first non-duplicate reply without touching `Listing.availabilityStatus`, plus shared `emitEnquiryStatusUpdated`); updated `messageController.js` and `socketServer.js` to include `enquiryStatus`/`statusChanged` and broadcast `enquiry:statusUpdated` to `enquiry:<id>`, `user:<renterId>`, and `user:<ownerId>`.
+- **Status Transition Guards:** Updated `server/src/controllers/enquiryController.js` (`updateEnquiryStatus`) to lock `closed` enquiries (`409 ENQUIRY_CLOSED`), reject `responded` → `pending` (`409 INVALID_STATUS_TRANSITION`), use atomic `findOneAndUpdate` for concurrent safety (`409 STATUS_CONFLICT`), map MongoDB `11000` errors to `409 ACTIVE_ENQUIRY_EXISTS`, and emit `enquiry:statusUpdated` on manual updates.
+- **Frontend:** Added `getAllowedOwnerStatusOptions()` in `client/src/utils/enquiryValidation.js`; updated `OwnerEnquiriesSection.jsx` (live `enquiry:statusUpdated` sync, read-only closed lock banner, transition-restricted dropdown, `ConfirmDialog` before permanent close, external prop sync), `MyEnquiriesPage.jsx` (live `enquiry:statusUpdated` sync + `Refresh` button), and `MessagesPage.jsx` (live status/lock updates on `enquiry:statusUpdated` & `conversation:updated`, immediate sync on send ack/REST response and `ENQUIRY_CLOSED` error).
+- **Verification:** `server` `check` (exit `0`, 55 files), `server` `test` (**26 suites, 83/83 passed, 0 failed**, `13.02s`), `enquiryValidation` helper check (**3/3**), `client` `oxlint` (**0 warnings, 0 errors**, 61 files), and `vite build` (`2.42s`).
+- Updated `API_DOCUMENTATION.md`, `TESTING.md`, `PROJECT_MEMORY.md`, `TASK_TRACKER.md`, and `CHANGELOG.md`.
+
+### 2026-12-28 — Frontend User-Facing Copy Audit & Cleanup
+- Audited all 61 files in `client/src/` and `client/index.html` and removed/replaced development phase labels, MVP/preview/sample notices, technical stack mentions, env-file setup instructions, and internal jargon across 21 files:
+  - Layout & Home: `Footer.jsx`, `HomePage.jsx`, `CategoryCard.jsx`, `ListingPreviewDialog.jsx`, `NoticeDialog.jsx`, `sampleListings.js`.
+  - Auth & Services: `LoginPage.jsx`, `ProfilePage.jsx`, `RoleRoute.jsx`, `AuthCardLayout.jsx`, `AuthProvider.jsx`, `firebase.js`, `api.js` (also removed unused `API_CONFIG_ERROR`).
+  - Marketplace, Owner, Messaging & Admin: `ListingsPage.jsx`, `ListingDetailPage.jsx`, `OwnerDashboardPage.jsx`, `ListingImagePicker.jsx`, `MessagesPage.jsx`, `FavoriteButton.jsx`, `AdminListingsTab.jsx`, `AdminUsersTab.jsx`.
+- Preserved all validation errors, enquiry rules, safety tips, manual availability notices, layout, and `resolveApiBaseUrl()`/`resolveSocketUrl()` production configuration guards.
+- Note: `HomePage.jsx` still reads featured cards from `client/src/data/sampleListings.js` (data source unchanged in this copy-only pass).
+- Verified with full-source regex scan (`0` remaining user-visible dev/tech strings), `oxlint` (**0 warnings, 0 errors**, 61 files), and `vite build` (**passed**, `2.05s`).
+- Updated `CHANGELOG.md`, `TESTING.md`, `PROJECT_MEMORY.md`, and `TASK_TRACKER.md`.

@@ -1,7 +1,7 @@
 # RoomDekho — Testing Strategy & Results
 
-**Status:** Phase 1–3 Backend + Cloudinary Image API + Owner UI Code Verified (Server Tests 45/45, Client Build Passed); Live E2E Pending  
-**Last Updated:** 2026-12-24
+**Status:** Phase 1–6 Complete + Phase 7 Deployment Prep Verified (Server Tests 83/83, Client Lint 0/0, Client Build Passed); Live E2E Pending
+**Last Updated:** 2026-12-28
 
 ---
 
@@ -30,7 +30,7 @@
 | T-402 | 4 | Favourites | Guest clicks Save Favourite | Redirects to login | Not run | Planned |
 | T-403 | 4 | Favourites | Logged-in renter saves & removes favourite | Persists across page reloads | Not run | Planned |
 | T-501 | 5 | Enquiries | Renter sends enquiry for available listing | Enquiry saved; listing stays `available` | Not run | Planned |
-| T-502 | 5 | Enquiries | Owner updates enquiry status (`replied`/`closed`) | Status persists; availability unchanged | Not run | Planned |
+| T-502 | 5 | Enquiries | Owner updates enquiry status (`responded`/`closed`); auto `pending` → `responded` on first owner chat reply; closed immutability | Transitions enforced (`409` on invalid/closed/race/`11000`), `enquiry:statusUpdated` emitted, availability unchanged | Verified in `server/tests/enquiryApi.test.js` & `server/tests/messaging.test.js` (**83/83** total backend tests passed, 0 failed). Live multi-browser E2E pending. | Passed (Mocked) |
 | T-503 | 5 | Messaging | Real-time Socket.IO chat between renter & owner | Messages persist and deliver live | Not run | Planned |
 | T-504 | 5 | Chat Security | Unrelated user tries to join/read conversation | Rejected (`403` / socket error) | Not run | Planned |
 | T-601 | 6 | Admin Security | Renter/Owner hits `/api/admin/*` | Returns `403 Forbidden` | Not run | Planned |
@@ -64,6 +64,20 @@
   - Live MongoDB Atlas connection was **not** tested (no `MONGODB_URI` configured yet).
 
 ## 4. Automated Testing Log
+- **2026-12-28 (Frontend User-Facing Copy Audit & Cleanup):**
+  - Cleaned dev/phase/MVP/sample/tech-stack copy across 21 files in `client/src/` while keeping layout, validation, enquiry guidance, and prod config guards intact.
+  - Full-source regex scan across `client/index.html` and `client/src/**`: **0** remaining user-visible dev/tech/phase strings (only 2 real locality names `'Hinjewadi Phase 1'` / `'DLF Phase 3'`, imports, and JSX code comments matched).
+  - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`433ms`, 61 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `2.05s` (`2335` modules; `dist/assets/index-B5C5VCWw.css` `52.43 kB`, `index-MtO7kViS.js` `678.98 kB`; informational `>500 kB` chunk-size advisory).
+- **2026-12-26 (Enquiry Status Workflow Improvements — Backend, Socket.IO & Frontend):**
+  - Updated `server/src/models/Enquiry.js` (`ALLOWED_ENQUIRY_TRANSITIONS`), `server/src/services/messageService.js` (auto `pending` → `responded` on first owner reply with atomic `findOneAndUpdate`, shared `emitEnquiryStatusUpdated`), `server/src/controllers/messageController.js`, `server/src/socket/socketServer.js`, and `server/src/controllers/enquiryController.js` (transition validation, closed immutability, concurrent conflict & `11000` → `409` handling, socket broadcasts).
+  - Updated `client/src/utils/enquiryValidation.js` (`getAllowedOwnerStatusOptions`), `client/src/components/owner/OwnerEnquiriesSection.jsx` (real-time `enquiry:statusUpdated`, read-only closed lock, transition-filtered dropdown, `ConfirmDialog` before permanent close, external prop sync), `client/src/pages/MyEnquiriesPage.jsx` (real-time `enquiry:statusUpdated`, manual `Refresh`), and `client/src/pages/MessagesPage.jsx` (real-time status/lock updates, `ENQUIRY_CLOSED` error fallback).
+  - Ran `npm --prefix server run check`: **passed** (exit code `0`, 55 JS files).
+  - Ran `npm --prefix server test` (`node --test`): **26 suites, 83 tests, 83 passed, 0 failed, 0 skipped, 0 todo** (`13.02s`, 0 warnings). Added tests covering `pending` → `responded` auto-promotion on first owner reply (REST & Socket.IO), no promotion on renter message or duplicate retry, preserving `responded` on further messages, concurrent close race safety, `responded` → `pending` rejection (`409 INVALID_STATUS_TRANSITION`), closed enquiry immutability (`409 ENQUIRY_CLOSED`), `STATUS_CONFLICT`, `11000` → `409 ACTIVE_ENQUIRY_EXISTS`, and `enquiry:statusUpdated` room broadcasts.
+  - Ran `enquiryValidation` helper check: **3/3 passed**.
+  - Ran `npm --prefix client run lint` (`oxlint`): **0 warnings, 0 errors** (`277ms`, 61 files).
+  - Ran `npm --prefix client run build` (`vite build`): **passed** in `2.42s` (`2335` modules; `dist/assets/index-NEX27USP.css` `52.47 kB`, `index-1YE6-LKM.js` `680.05 kB`; informational `>500 kB` chunk-size advisory).
+  - Live two-user browser E2E testing of instant status/lock updates was **not** executed here.
 - **2026-12-22 (`server/tests/authMiddleware.test.js` via `npm --prefix server test` / `node --test`):**
   - 3 suites, **14 tests, 14 passed, 0 failed** (`1.88s`) on Node `v22.18.0`.
   - Covered `normalizePrivateKey`, `extractBearerToken`, and `createVerifyFirebaseToken` integrated with Express + `errorHandler` (missing/malformed header `401`, valid token strips untrusted `role` claim, missing `uid` `401`, expired `401`, revoked `401`, invalid token `401`, unconfigured SDK `503`, unexpected error `500`).
